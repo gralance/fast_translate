@@ -97,6 +97,9 @@ button.ghost{background:#fff;color:#0969da} #msg,#tmsg{margin-left:10px;color:#1
 <p class="hint">离线词典（约 5 万词、美式音标、繁中释义）与连音规则已内建，不需下载。查过的段落、AI 解说与朗读音频会自动保存在本机，离线时也能重看、重听；没有缓存的朗读会改用 Mac 系统语音。</p>
 <div id="cache" class="hint"></div>
 <button class="ghost" id="clear">清除缓存</button>
+<h3>备份</h3>
+<p class="hint">每日自动备份跟读纪录、大模型结果与设定（不含 API key）到 下载/FastTranslate-backup（已链接 iCloud），只保留最近 3 天。</p>
+<button class="ghost" id="bkNow">立即备份</button> <button class="ghost" id="bkRestore">从备份还原…</button><input type="file" id="bkFile" accept=".json" hidden><span id="bkmsg"></span>
 <script src="lib/store.js"></script>
 <script src="options.js"></script>
 </body></html>

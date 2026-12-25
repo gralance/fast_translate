@@ -91,3 +91,24 @@ $("clear").onclick = async () => {
   if (!confirm("清除 AI 解说与朗读音频缓存？（跟读记录会保留）")) return;
   await FTStore.clear("enrich"); await FTStore.clear("audio"); cacheStats();
 };
+
+// ---------- 备份 / 还原 ----------
+const bkMsg = (t) => ($("bkmsg").textContent = " " + t);
+function showLast() {
+  chrome.storage.local.get("ft_backup_last", ({ ft_backup_last }) => bkMsg(ft_backup_last ? `上次备份：${new Date(ft_backup_last).toLocaleString()}` : "尚未备份"));
+}
+showLast();
+$("bkNow").onclick = async () => {
+  bkMsg("备份中…");
+  const r = await chrome.runtime.sendMessage({ type: "backup-now" });
+  r?.ok ? showLast() : bkMsg("备份失败：" + (r?.error || "未知错误"));
+};
+$("bkRestore").onclick = () => $("bkFile").click();
+$("bkFile").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const r = await chrome.runtime.sendMessage({ type: "backup-restore", data: JSON.parse(await f.text()) });
+    bkMsg(r?.ok ? "还原完成 ✓（请重新整理此页）" : "还原失败：" + r?.error);
+  } catch (err) { bkMsg("还原失败：" + err.message); }
+  e.target.value = "";
+};

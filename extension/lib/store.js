@@ -28,6 +28,14 @@
   g.FTStore = {
     get: (store, key) => tx(store, "readonly", (s) => s.get(key)).catch(() => undefined),
     put: (store, key, val) => tx(store, "readwrite", (s) => (key == null ? s.put(val) : s.put(val, key))).catch(() => {}),
+    entries: async (store) => {
+      const d = await db();
+      return new Promise((res) => {
+        const out = [], req = d.transaction(store).objectStore(store).openCursor();
+        req.onsuccess = () => { const c = req.result; if (c) { out.push([c.key, c.value]); c.continue(); } else res(out); };
+        req.onerror = () => res(out);
+      });
+    },
     all: (store) => tx(store, "readonly", (s) => s.getAll()).catch(() => []),
     count: (store) => tx(store, "readonly", (s) => s.count()).catch(() => 0),
     clear: (store) => tx(store, "readwrite", (s) => s.clear()).catch(() => {}),

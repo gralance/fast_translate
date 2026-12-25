@@ -1,5 +1,10 @@
 // FastTranslate background service worker
-importScripts("lib/store.js");
+importScripts("lib/store.js", "lib/backup.js");
+
+// ---------- 每日自动备份（rolling 3 天） ----------
+chrome.alarms.create("ft-backup", { periodInMinutes: 60, delayInMinutes: 1 });
+chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ft-backup") FTBackup.runIfDue().catch((e) => console.warn("backup", e)); });
+chrome.runtime.onStartup.addListener(() => FTBackup.runIfDue().catch(() => {}));
 // 负责：快捷键、调用 Claude（streaming）、调用 Google TTS、缓存、播放（经 offscreen）
 
 const DEFAULTS = {
@@ -27,7 +32,9 @@ async function getSettings() {
   return s;
 }
 
-chrome.runtime.onMessage.addListener((msg) => {
+chrome.runtime.onMessage.addListener((msg, _s, reply) => {
+  if (msg.type === "backup-now") { FTBackup.run().then((s) => reply({ ok: true, stamp: s }), (e) => reply({ ok: false, error: e.message })); return true; }
+  if (msg.type === "backup-restore") { FTBackup.restore(msg.data).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message })); return true; }
   if (msg?.type === "ft-warm") ensureOffscreen().catch(() => {});
 });
 
