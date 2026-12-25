@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>FastTranslate 设定</title>
+<style>
+body{font:14px/1.6 -apple-system,"PingFang TC",sans-serif;max-width:640px;margin:32px auto;padding:0 16px;color:#1f2328}
+h1{font-size:20px} h2{font-size:15px;margin-top:28px;border-bottom:1px solid #eee;padding-bottom:4px}
+label{display:block;margin:12px 0 4px;font-weight:600} input,select{width:100%;padding:7px 9px;font-size:14px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
+.hint{color:#666;font-size:12px} button{padding:7px 16px;font-size:14px;border-radius:6px;border:1px solid #0969da;background:#0969da;color:#fff;cursor:pointer;margin-top:14px}
+button.ghost{background:#fff;color:#0969da} #msg,#tmsg{margin-left:10px;color:#1a7f37}
+</style></head><body>
+<h1>FastTranslate 设定</h1>
+<p class="hint">选取英文 → 按 <b>Alt+T</b>（可在 chrome://extensions/shortcuts 修改）。按 Esc 或点卡片外面关闭。</p>
+
+<h2>1. 本地即时翻译（Chrome 内建，免费）</h2>
+<p class="hint">第一次使用需下载 英文→繁体中文 语言包。下载后网页上的翻译会在约 0.1 秒内显示。</p>
+<button class="ghost" id="dl">下载 / 检查语言包</button><span id="tmsg"></span>
+
+<h2>2. 大模型（连音、生词、语境翻译）</h2>
+<label>使用哪一家</label>
+<select id="provider"><option value="openai">OpenAI</option><option value="claude">Claude</option></select>
+
+<h3 style="font-size:14px;margin-top:18px">OpenAI</h3>
+<label>OpenAI API Key</label><input id="openaiKey" type="password" placeholder="sk-...">
+<label>OpenAI 模型（可直接输入其他模型名称）</label>
+<input id="openaiModel" list="oaModels">
+<datalist id="oaModels">
+  <option value="gpt-6-luna">最便宜、最快（$0.10 / $0.50 每百万 token，推荐）</option>
+  <option value="gpt-5.6-luna">次便宜（$0.20 / $1.20）</option>
+  <option value="gpt-6.1-terra">品质较好（$1 / $5）</option>
+  <option value="gpt-6.2-sol">更好、较慢（$2 / $10）</option>
+  <option value="gpt-6.3-astra">最新最强、最贵最慢（$8 / $40）</option>
+</datalist>
+<p class="hint">默认 gpt-6-luna 最省钱；如果音标或连音说明常出错，改用 gpt-6.1-terra。（价格据 OpenAI 官方价格页，2026-12）</p>
+
+<h3 style="font-size:14px;margin-top:18px">Claude</h3>
+<label>Anthropic API Key</label><input id="anthropicKey" type="password" placeholder="sk-ant-...">
+<label>模型</label>
+<select id="claudeModel">
+  <option value="claude-haiku-5-5">claude-haiku-5-5（最快、最便宜，推荐）</option>
+  <option value="claude-sonnet-5-6">claude-sonnet-5-6（较慢，品质更好）</option>
+  <option value="claude-opus-5-6">claude-opus-5-6（最慢，品质最好）</option>
+</select>
+<label>英语程度（给 AI 参考）</label><input id="level">
+<label>本地生词门槛：词频排名超过多少算生词</label>
+<input id="vocabThreshold" type="number" step="1000" min="1000">
+<p class="hint">托福 100 分建议 8000；觉得标太多就调高（如 12000），标太少就调低（如 5000）。</p>
+
+<h2>3. 朗读（自然连音）</h2>
+<label>朗读引擎</label>
+<select id="ttsEngine">
+  <option value="auto">自动（有 OpenAI Key 用 OpenAI，其次 Google，最后系统语音）</option>
+  <option value="openai">OpenAI TTS</option>
+  <option value="google">Google Cloud TTS</option>
+  <option value="system">Mac 系统语音（免费）</option>
+</select>
+<label>OpenAI 语音模型</label>
+<select id="openaiTtsModel">
+  <option value="gpt-realtime-2.1-mini">gpt-realtime-2.1-mini（Realtime，串流播放，推荐）</option>
+  <option value="gpt-realtime-2.1">gpt-realtime-2.1（Realtime，品质较好、较贵）</option>
+  <option value="gpt-4o-mini-tts">gpt-4o-mini-tts（旧版，2027-01-06 停用）</option>
+  <option value="gpt-audio-1.5">gpt-audio-1.5（非串流）</option>
+</select>
+<label>OpenAI 声音</label>
+<select id="openaiVoice">
+  <option value="marin">marin（女，官方推荐）</option><option value="cedar">cedar（男，官方推荐）</option>
+  <option value="alloy">alloy（中性）</option><option value="ash">ash（男）</option>
+  <option value="ballad">ballad（男）</option><option value="coral">coral（女）</option>
+  <option value="echo">echo（男）</option><option value="sage">sage（女）</option>
+  <option value="shimmer">shimmer（女）</option><option value="verse">verse（男）</option>
+</select>
+<h3 style="font-size:14px;margin-top:18px">Google Cloud TTS（选填）</h3>
+<p class="hint">需在 Google Cloud 启用 “Cloud Text-to-Speech API” 并建立 API Key。不填则使用 Mac 系统语音（连音较弱）。</p>
+<label>Google API Key</label><input id="googleKey" type="password" placeholder="AIza...">
+<label>声音</label>
+<select id="voice">
+  <option value="en-US-Neural2-J">en-US-Neural2-J（男）</option>
+  <option value="en-US-Neural2-F">en-US-Neural2-F（女）</option>
+  <option value="en-US-Chirp3-HD-Charon">en-US-Chirp3-HD-Charon（男，最自然）</option>
+  <option value="en-US-Chirp3-HD-Aoede">en-US-Chirp3-HD-Aoede（女，最自然）</option>
+</select>
+<label><input id="prefetchAudio" type="checkbox" style="width:auto"> 按下快捷键时就预先生成朗读音频（播放更快，会多一点 TTS 费用）</label>
+<button id="test" class="ghost">试听</button>
+
+<h2>4. 跟读评分</h2>
+<p class="hint">在卡片上按「🎙 跟读评分」，念完按「⏹ 结束跟读」，AI 会给分数并指出要改的发音。需要 OpenAI API Key 与网络。</p>
+<button class="ghost" id="mic">授权麦克风</button><span id="micmsg"></span>
+<label>评分模型</label>
+<select id="evalModel">
+  <option value="gpt-audio-1.5">gpt-audio-1.5（可直接听录音，推荐）</option>
+</select>
+
+<div><button id="save">保存</button><span id="msg"></span></div>
+
+<h2>5. 发音报告</h2>
+<div id="report" class="hint">载入中…</div>
+
+<h2>6. 离线缓存</h2>
+<p class="hint">离线词典（约 5 万词、美式音标、繁中释义）与连音规则已内建，不需下载。查过的段落、AI 解说与朗读音频会自动保存在本机，离线时也能重看、重听；没有缓存的朗读会改用 Mac 系统语音。</p>
+<div id="cache" class="hint"></div>
+<button class="ghost" id="clear">清除缓存</button>
+<script src="lib/store.js"></script>
+<script src="options.js"></script>
+</body></html>

@@ -1,0 +1,12 @@
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.env.*
+*.pem
+*.crx
+# 构建字典用的原始资料（可重新下载）
+*.csv
+cmudict*.dict

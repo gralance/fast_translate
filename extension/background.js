@@ -1,0 +1,453 @@
+// FastTranslate background service worker
+importScripts("lib/store.js");
+// 负责：快捷键、调用 Claude（streaming）、调用 Google TTS、缓存、播放（经 offscreen）
+
+const DEFAULTS = {
+  provider: "openai",
+  anthropicKey: "",
+  claudeModel: "claude-haiku-5-5",
+  googleKey: "",
+  voice: "en-US-Neural2-J",
+  level: "TOEFL iBT 100 分（词汇量约 8,000–10,000）",
+  prefetchAudio: true,
+  openaiKey: "",
+  openaiModel: "gpt-6-luna",
+  ttsEngine: "auto",          // auto | openai | google | system
+  openaiTtsModel: "gpt-realtime-2.1-mini",
+  openaiVoice: "marin",
+  vocabThreshold: "8000",
+  evalModel: "gpt-audio-1.5",
+};
+
+async function getSettings() {
+  const s = { ...DEFAULTS, ...(await chrome.storage.local.get(DEFAULTS)) };
+  // 防呆：空值或无效值一律回到默认
+  for (const k in DEFAULTS) if (typeof DEFAULTS[k] === "string" && !s[k] && DEFAULTS[k]) s[k] = DEFAULTS[k];
+  if (!["openai", "claude"].includes(s.provider)) s.provider = s.openaiKey ? "openai" : "claude";
+  return s;
+}
+
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg?.type === "ft-warm") ensureOffscreen().catch(() => {});
+});
+
+chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
+
+chrome.commands.onCommand.addListener(async (cmd, tab) => {
+  if (cmd !== "translate-selection" || !tab?.id) return;
+  chrome.tabs.sendMessage(tab.id, { type: "ft-trigger" }).catch(() => {});
+});
+
+// ---------------- 缓存（内存 LRU） ----------------
+class LRU {
+  constructor(max) { this.max = max; this.m = new Map(); }
+  get(k) { if (!this.m.has(k)) return; const v = this.m.get(k); this.m.delete(k); this.m.set(k, v); return v; }
+  set(k, v) { this.m.set(k, v); if (this.m.size > this.max) this.m.delete(this.m.keys().next().value); }
+}
+const enrichCache = new LRU(200);   // text -> events[]
+const audioCache = new LRU(100);    // voice|rate|text -> Promise<base64>
+
+// ---------------- LLM Provider ----------------
+const SYSTEM_PROMPT = `你是英语学习助手。使用者以繁体中文（台湾用语）为母语，英语程度：{LEVEL}。
+针对使用者给的英文段落，只输出 JSON Lines（每行一个 JSON 对象，不要 markdown、不要其他文字），严格按以下顺序：
+1. {"type":"translation","text":"<自然流畅的繁体中文翻译>"}
+2. {"type":"ipa","standard":"<逐词美式 IPA，词与词之间空格>","linked":"<北美母语者自然语速下的连读 IPA，用 ‿ 标出连读处>"}
+3. 每个连音现象一行：{"type":"linking","span":"<原文中的片段，必须与原文完全相同>","ipa":"<该片段连读后的 IPA>","rule":"<现象名称：连读/闪音/腭化/省音/弱读/滑音/同辅音合并/缩读>","note":"<一句繁体中文说明>"}
+4. 对此程度可能不认识的单词（含学术词、低频词），每个一行：{"type":"word","word":"<原文形式>","lemma":"<原形>","ipa":"<美式 IPA>","pos":"<词性缩写>","meaning":"<繁中简要释义>","context":"<在本段中的意思，繁中>","example":"<一个新的英文例句>","example_zh":"<例句繁中翻译>"}
+5. 对此程度可能不懂的片语/惯用语，每个一行：{"type":"phrase","text":"<片语>","meaning":"<繁中释义>"}
+没有生词或片语就省略该类。IPA 用美式发音（rhotic、闪音 ɾ）。`;
+
+const noEffortModels = new Set();
+const providers = {
+  async *claude(text, s, signal) {
+    if (!s.anthropicKey) throw new Error("尚未设定 Anthropic API Key（点扩展图标打开设定）");
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      signal,
+      headers: {
+        "content-type": "application/json",
+        "x-api-key": s.anthropicKey,
+        "anthropic-version": "2026-10-21",
+        "anthropic-dangerous-direct-browser-access": "true",
+      },
+      body: JSON.stringify({
+        model: s.claudeModel,
+        max_tokens: 4096,
+        stream: true,
+        // 速度优先：关闭思考、低 effort（Haiku 5.5 允许）
+        thinking: { type: "disabled" },
+        output_config: { effort: "low" },
+        system: [{ type: "text", text: SYSTEM_PROMPT.replace("{LEVEL}", s.level), cache_control: { type: "ephemeral" } }],
+        messages: [{ role: "user", content: text }],
+      }),
+    });
+    if (!res.ok) throw new Error(`Claude API ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line.startsWith("data:")) continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+        if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") yield ev.delta.text;
+        else if (ev.type === "error") throw new Error(ev.error?.message || "Claude stream error");
+      }
+    }
+  },
+  async *openai(text, s, signal) {
+    if (!s.openaiKey) throw new Error("尚未设定 OpenAI API Key（点扩展图标打开设定）");
+    const m = s.openaiModel;
+    // 速度优先：推理模型使用最低推理量
+    const effort = noEffortModels.has(m) ? null : /^(gpt-[56]|o\d)/.test(m) ? "none" : null;
+    const body = {
+      model: m,
+      stream: true,
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT.replace("{LEVEL}", s.level) },
+        { role: "user", content: text },
+      ],
+    };
+    if (effort) body.reasoning_effort = effort;
+    const call = (b) => fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST", signal,
+      headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
+      body: JSON.stringify(b),
+    });
+    let res = await call(body);
+    if (res.status === 400 && body.reasoning_effort) { noEffortModels.add(m); delete body.reasoning_effort; res = await call(body); }
+    if (!res.ok) throw new Error(`OpenAI API ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i;
+      while ((i = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        if (!line.startsWith("data:") || line === "data: [DONE]") continue;
+        let ev;
+        try { ev = JSON.parse(line.slice(5)); } catch { continue; }
+        const t = ev.choices?.[0]?.delta?.content;
+        if (t) yield t;
+      }
+    }
+  },
+};
+
+// 把文字片段流切成 JSON Lines 事件
+async function* toEvents(chunks) {
+  let buf = "";
+  const parse = (line) => {
+    line = line.trim();
+    if (!line.startsWith("{")) return null;
+    try { return JSON.parse(line); } catch { return null; }
+  };
+  for await (const c of chunks) {
+    buf += c;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const ev = parse(buf.slice(0, i));
+      buf = buf.slice(i + 1);
+      if (ev) yield ev;
+    }
+  }
+  const ev = parse(buf);
+  if (ev) yield ev;
+}
+
+// ---------------- TTS ----------------
+function pickTts(s) {
+  if (s.ttsEngine === "auto") return s.openaiKey ? "openai" : s.googleKey ? "google" : "system";
+  return s.ttsEngine;
+}
+
+const TTS_INSTR = "Speak in a natural General American accent at a relaxed conversational pace, with natural connected speech (linking, flapping, reductions) like a native speaker.";
+
+async function synthOpenAIAudio(text, rate, model, s) {
+  const pace = rate < 1 ? "Speak a bit slower than normal, but keep natural connected speech." : "";
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
+    body: JSON.stringify({
+      model,
+      modalities: ["text", "audio"],
+      audio: { voice: s.openaiVoice, format: "mp3" },
+      messages: [
+        { role: "system", content: `You are a text-to-speech reader. Read the user's text aloud EXACTLY as written, word for word. Do not add, omit, answer or comment. ${TTS_INSTR} ${pace}` },
+        { role: "user", content: text },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`OpenAI audio ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const data = (await res.json()).choices?.[0]?.message?.audio?.data;
+  if (!data) throw new Error("OpenAI audio：没有返回音频");
+  return data;
+}
+
+async function synthOpenAI(text, rate, s) {
+  if (s.openaiTtsModel.startsWith("gpt-audio")) return synthOpenAIAudio(text, rate, s.openaiTtsModel, s);
+  const res = await fetch("https://api.openai.com/v1/audio/speech", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
+    body: JSON.stringify({
+      model: s.openaiTtsModel,
+      voice: s.openaiVoice,
+      input: text,
+      response_format: "mp3",
+      speed: rate,
+      instructions: TTS_INSTR,
+    }),
+  });
+  // 旧 TTS 模型停用（2027-01-06）后自动改用 gpt-audio-1.5
+  if (res.status === 404 || res.status === 400) return synthOpenAIAudio(text, rate, "gpt-audio-1.5", s);
+  if (!res.ok) throw new Error(`OpenAI TTS ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+async function synth(text, rate, s) {
+  const engine = pickTts(s);
+  if (engine === "system") throw new Error("system");
+  const key = `${engine}|${engine === "openai" ? s.openaiTtsModel + s.openaiVoice : s.voice}|${rate}|${text}`;
+  let p = audioCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const disk = await FTStore.get("audio", key);
+      if (disk?.b64) return disk.b64;
+      const b64 = await (engine === "openai" ? synthOpenAI(text, rate, s) : synthGoogle(text, rate, s));
+      FTStore.put("audio", key, { b64, ts: Date.now() });
+      return b64;
+    })();
+    p.catch(() => audioCache.m.delete(key));
+    audioCache.set(key, p);
+  }
+  return p;
+}
+
+async function synthGoogle(text, rate, s) {
+  const key = `g|${s.voice}|${rate}|${text}`;
+  let p = audioCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const res = await fetch(
+        `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(s.googleKey)}`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            input: { text },
+            voice: { languageCode: "en-US", name: s.voice },
+            audioConfig: { audioEncoding: "MP3", speakingRate: rate },
+          }),
+        }
+      );
+      if (!res.ok) throw new Error(`Google TTS ${res.status}: ${(await res.text()).slice(0, 200)}`);
+      return (await res.json()).audioContent;
+    })();
+    p.catch(() => audioCache.m.delete(key));
+    audioCache.set(key, p);
+  }
+  return p;
+}
+
+let creatingOffscreen;
+async function ensureOffscreen() {
+  if (await chrome.offscreen.hasDocument?.()) return;
+  creatingOffscreen ??= chrome.offscreen.createDocument({
+    url: "offscreen.html",
+    reasons: ["AUDIO_PLAYBACK", "USER_MEDIA"],
+    justification: "播放英文朗读音频、跟读录音、常驻本地词典",
+  });
+  try { await creatingOffscreen; } finally { creatingOffscreen = null; }
+}
+
+async function stopAudio() {
+  chrome.tts.stop();
+  if (await chrome.offscreen.hasDocument?.()) chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch(() => {});
+}
+
+// ---------------- OpenAI Realtime ----------------
+const isRealtime = (s) => pickTts(s) === "openai" && s.openaiTtsModel.startsWith("gpt-realtime");
+let ekCache = null; // { value, exp, apiKey }
+async function getEphemeralKey(s) {
+  const now = Date.now() / 1000;
+  if (ekCache && ekCache.apiKey === s.openaiKey && ekCache.exp - now > 60) return ekCache.value;
+  const res = await fetch("https://api.openai.com/v1/realtime/client_secrets", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
+    body: JSON.stringify({
+      expires_after: { anchor: "created_at", seconds: 600 },
+      session: { type: "realtime", model: s.openaiTtsModel },
+    }),
+  });
+  if (!res.ok) throw new Error(`Realtime client_secrets ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = await res.json();
+  ekCache = { value: j.value, exp: j.expires_at || now + 600, apiKey: s.openaiKey };
+  return j.value;
+}
+async function realtimeMsg(type, text, rate, s) {
+  await ensureOffscreen();
+  const base = { target: "offscreen", type, text, rate, model: s.openaiTtsModel, voice: s.openaiVoice,
+    key: `rt|${s.openaiTtsModel}|${s.openaiVoice}|${rate}|${text}` };
+  let r = await chrome.runtime.sendMessage(base);          // 先试缓存（不需要 key）
+  if (r?.needKey) r = await chrome.runtime.sendMessage({ ...base, ek: await getEphemeralKey(s) });
+  if (r && !r.ok) throw new Error(r.error || "Realtime 失败");
+  return r;
+}
+
+async function speak(text, rate) {
+  const s = await getSettings();
+  await stopAudio();
+  const engine = pickTts(s);
+  let warn = "";
+  if (isRealtime(s)) {
+    try {
+      await realtimeMsg("rt-speak", text, rate, s);
+      return { engine: "openai-realtime" };
+    } catch (e) {
+      warn = String(e.message || e);
+      console.warn("Realtime 失败，改用系统语音", e);
+    }
+  } else if (engine !== "system") {
+    try {
+      const b64 = await synth(text, rate, s);
+      await ensureOffscreen();
+      await chrome.runtime.sendMessage({ target: "offscreen", type: "play", b64 });
+      return { engine };
+    } catch (e) {
+      warn = String(e.message || e);
+      console.warn("云端 TTS 失败，改用系统语音", e);
+    }
+  }
+  chrome.tts.speak(text, { lang: "en-US", rate });
+  return { engine: "system", warn };
+}
+
+// ---------------- 跟读评分 ----------------
+const EVAL_PROMPT = `你是严格但友善的美式英语发音教练，学生的母语是中文（台湾）。
+你会收到：参考文本、参考美式音标、预期的连读方式，以及学生朗读这段文本的录音。
+仔细听录音，与北美母语者的自然发音比较，只输出一个 JSON 对象（不要 markdown），格式：
+{
+ "overall": 0-100 的整数总分,
+ "scores": {"accuracy": 0-100 音素准确度, "fluency": 0-100 流畅度, "linking": 0-100 连音自然度, "prosody": 0-100 重音与语调},
+ "heard": "你听到学生实际念的英文（逐字）",
+ "words": [ {"word":"有问题的单词或片段","expected":"/正确美式 IPA/","heard":"/学生实际发音的 IPA/","tip":"繁体中文的具体纠正方法（舌位、嘴型、气流）"} ],
+ "linking": [ {"span":"连音片段","done":true 或 false,"tip":"繁中说明"} ],
+ "patterns": [ {"category":"从以下选一个：th, v_w, l_n, r, final_consonant, vowel_length, ae_e, schwa, flap_t, linking, word_stress, sentence_stress, intonation, s_ed_ending, dark_l, nasal, other","tip":"这个系统性问题的繁中练习建议"} ],
+ "summary": "两三句繁中总评：做得好的地方与最优先要改的一点",
+ "drill": "一个针对最大问题的英文练习句"
+}
+评分要真实，不要灌水：母语者约 95，明显口音但可懂约 70，难以理解低于 50。
+如果录音内容与参考文本明显不同或几乎没有声音，overall 给 0 并在 summary 说明。words 只列真正有问题的，最多 8 个。`;
+
+async function evaluate(text, ref, wavB64) {
+  const s = await getSettings();
+  if (!s.openaiKey) throw new Error("跟读评分需要 OpenAI API Key（Claude 目前不支持音频输入）");
+  const hint = [
+    `参考文本：${text}`,
+    ref.standard && `参考美式音标：/${ref.standard}/`,
+    ref.linked && `预期连读：/${ref.linked}/`,
+    ref.linking?.length && `连音点：${ref.linking.map((l) => `${l.span}（${l.rule}）`).join("、")}`,
+  ].filter(Boolean).join("\n");
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
+    body: JSON.stringify({
+      model: s.evalModel,
+      modalities: ["text"],
+      messages: [
+        { role: "system", content: EVAL_PROMPT },
+        { role: "user", content: [
+          { type: "text", text: hint },
+          { type: "input_audio", input_audio: { data: wavB64, format: "wav" } },
+        ] },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`评分失败 ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const content = (await res.json()).choices?.[0]?.message?.content || "";
+  const m = content.match(/\{[\s\S]*\}/);
+  if (!m) throw new Error("评分结果格式错误：" + content.slice(0, 200));
+  return JSON.parse(m[0]);
+}
+
+// ---------------- 与 content script 通信 ----------------
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "ft") return;
+  const ctrl = new AbortController();
+  port.onDisconnect.addListener(() => ctrl.abort());
+  const post = (m) => { try { port.postMessage(m); } catch {} };
+
+  port.onMessage.addListener(async (msg) => {
+    if (msg.type === "warm") {
+      ensureOffscreen().catch(() => {});
+    } else if (msg.type === "enrich") {
+      const text = msg.text;
+      const s = await getSettings();
+      // 1) 本地分析（离线词典 + 连音规则），通常 < 20 ms
+      ensureOffscreen()
+        .then(() => chrome.runtime.sendMessage({ target: "offscreen", type: "analyze", text, threshold: +s.vocabThreshold || 8000 }))
+        .then((data) => data && post({ type: "local", data }))
+        .catch((e) => console.warn("local analyze failed", e));
+      if (s.prefetchAudio && isRealtime(s)) realtimeMsg("rt-prefetch", text, 1, s).catch(() => {});
+      else if (s.prefetchAudio && pickTts(s) !== "system") synth(text, 1, s).catch(() => {});
+      const ckey = `${s.provider}|${s.provider === "openai" ? s.openaiModel : s.claudeModel}|${text}`;
+      const cached = enrichCache.get(ckey) || (await FTStore.get("enrich", ckey))?.events;
+      if (cached) {
+        enrichCache.set(ckey, cached);
+        cached.forEach((ev) => post({ type: "event", ev })); post({ type: "done", cached: true }); return; }
+      const events = [];
+      try {
+        for await (const ev of toEvents(providers[s.provider](text, s, ctrl.signal))) {
+          events.push(ev);
+          post({ type: "event", ev });
+        }
+        enrichCache.set(ckey, events);
+        FTStore.put("enrich", ckey, { events, ts: Date.now() });
+        post({ type: "done" });
+      } catch (e) {
+        if (ctrl.signal.aborted) return;
+        const offline = !navigator.onLine || /Failed to fetch|NetworkError/i.test(String(e.message));
+        post(offline ? { type: "offline" } : { type: "error", message: String(e.message || e) });
+      }
+    } else if (msg.type === "rec-start") {
+      await ensureOffscreen();
+      const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-start" });
+      post({ type: "rec", state: r.ok ? "recording" : "error", error: r.error });
+    } else if (msg.type === "rec-stop") {
+      const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" });
+      if (!r.ok) return post({ type: "rec", state: "error", error: r.error });
+      if (r.seconds < 0.5) return post({ type: "rec", state: "error", error: "没有录到声音，请靠近麦克风再试一次" });
+      post({ type: "rec", state: "scoring" });
+      try {
+        const result = await evaluate(msg.text, msg.ref || {}, r.b64);
+        post({ type: "score", result });
+        FTStore.put("attempts", null, { ts: Date.now(), text: msg.text, overall: result.overall, scores: result.scores, patterns: result.patterns || [] });
+      } catch (e) {
+        post({ type: "rec", state: "error", error: String(e.message || e) });
+      }
+    } else if (msg.type === "rec-stop-silent") {
+      chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }).catch(() => {});
+    } else if (msg.type === "rec-play") {
+      await ensureOffscreen();
+      chrome.runtime.sendMessage({ target: "offscreen", type: "rec-play" });
+    } else if (msg.type === "speak") {
+      try { post({ type: "speaking", ...(await speak(msg.text, msg.rate || 1)) }); }
+      catch (e) { post({ type: "error", message: String(e.message || e) }); }
+    } else if (msg.type === "stop") {
+      stopAudio();
+    }
+  });
+});

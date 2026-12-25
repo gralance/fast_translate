@@ -1,0 +1,251 @@
+// Offscreen：本地词典/连音引擎常驻、音频播放（MP3 / Realtime PCM 串流）、持久音频缓存、跟读录音
+const DICT_URL = chrome.runtime.getURL("data/dict.json");
+const dictReady = FTPhon.load(DICT_URL); // 一启动就载入词典，常驻内存
+
+let mp3 = null;
+let ctx = null;
+let sources = [];
+let nextTime = 0;
+let playToken = 0;
+
+const rtCache = new Map(); // key -> { chunks: Float32Array[], done, error, listeners:Set }
+
+function stopAll() {
+  playToken++;
+  if (mp3) { mp3.pause(); mp3 = null; }
+  for (const s of sources) try { s.stop(); } catch {}
+  sources = [];
+  nextTime = 0;
+}
+
+function audioCtx() {
+  if (!ctx) ctx = new AudioContext({ sampleRate: 24000 });
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+
+function schedule(f32, rate = 24000) {
+  const c = audioCtx();
+  const buf = c.createBuffer(1, f32.length, rate);
+  buf.copyToChannel(f32, 0);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.connect(c.destination);
+  const t = Math.max(nextTime, c.currentTime + 0.03);
+  src.start(t);
+  nextTime = t + buf.duration;
+  sources.push(src);
+  src.onended = () => { sources = sources.filter((x) => x !== src); };
+}
+
+function pcm16ToF32(b64) {
+  const bin = atob(b64);
+  const n = bin.length >> 1;
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8);
+    if (v >= 0x8000) v -= 0x10000;
+    out[i] = v / 32768;
+  }
+  return out;
+}
+const concatF32 = (arr) => {
+  const out = new Float32Array(arr.reduce((n, a) => n + a.length, 0));
+  let o = 0;
+  for (const a of arr) { out.set(a, o); o += a.length; }
+  return out;
+};
+const f32ToI16 = (f) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.max(-1, Math.min(1, f[i])) * 0x7fff; return o; };
+const i16ToF32 = (i) => { const o = new Float32Array(i.length); for (let k = 0; k < i.length; k++) o[k] = i[k] / 32768; return o; };
+
+const READER_INSTR =
+  "You are a text-to-speech reader, not an assistant. Read the user's text aloud EXACTLY as written, word for word, " +
+  "with nothing added, omitted, answered or commented. Use a natural General American accent at a relaxed conversational pace, " +
+  "with natural connected speech (linking, flapping, reductions) like a native speaker.";
+
+function realtimeFetch({ key, text, rate, model, voice, ek }) {
+  const entry = { chunks: [], done: false, error: null, listeners: new Set() };
+  rtCache.set(key, entry);
+  if (rtCache.size > 60) rtCache.delete(rtCache.keys().next().value);
+  const emit = () => entry.listeners.forEach((f) => f());
+
+  const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`,
+    ["realtime", "openai-insecure-api-key." + ek]);
+  const fail = (msg) => {
+    if (entry.done) return;
+    entry.error = msg; entry.done = true; rtCache.delete(key); emit();
+    try { ws.close(); } catch {}
+  };
+  const timer = setTimeout(() => fail("Realtime 超时"), 30000);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({
+      type: "session.update",
+      session: {
+        type: "realtime",
+        output_modalities: ["audio"],
+        instructions: READER_INSTR,
+        audio: {
+          input: { turn_detection: null },
+          output: { format: { type: "audio/pcm", rate: 24000 }, voice, speed: rate },
+        },
+      },
+    }));
+    ws.send(JSON.stringify({
+      type: "conversation.item.create",
+      item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+    }));
+    ws.send(JSON.stringify({
+      type: "response.create",
+      response: { output_modalities: ["audio"], instructions: READER_INSTR },
+    }));
+  };
+  ws.onmessage = (e) => {
+    let ev;
+    try { ev = JSON.parse(e.data); } catch { return; }
+    if (ev.type === "response.output_audio.delta" && ev.delta) {
+      entry.chunks.push(pcm16ToF32(ev.delta));
+      emit();
+    } else if (ev.type === "response.done") {
+      clearTimeout(timer);
+      if (ev.response?.status && ev.response.status !== "completed") return fail(`Realtime 回应状态：${ev.response.status}`);
+      entry.done = true; emit();
+      ws.close();
+      // 持久保存，离线也能播放
+      FTStore.put("audio", key, { pcm: f32ToI16(concatF32(entry.chunks)).buffer, ts: Date.now() });
+    } else if (ev.type === "error") {
+      clearTimeout(timer);
+      fail(`Realtime 错误：${ev.error?.message || ev.error?.code || "unknown"}`);
+    }
+  };
+  ws.onerror = () => { clearTimeout(timer); fail("Realtime 连线失败（请检查 OpenAI Key 与模型名称，或目前离线）"); };
+  ws.onclose = () => { clearTimeout(timer); if (!entry.done) fail("Realtime 连线中断"); };
+  return entry;
+}
+
+async function fromDisk(key) {
+  const rec = await FTStore.get("audio", key);
+  if (!rec?.pcm) return null;
+  const entry = { chunks: [i16ToF32(new Int16Array(rec.pcm))], done: true, error: null, listeners: new Set() };
+  rtCache.set(key, entry);
+  return entry;
+}
+
+function playEntry(entry) {
+  stopAll();
+  const token = playToken;
+  let idx = 0;
+  return new Promise((resolve) => {
+    let started = false;
+    const pump = () => {
+      if (token !== playToken) { entry.listeners.delete(pump); return resolve({ ok: true, stopped: true }); }
+      while (idx < entry.chunks.length) schedule(entry.chunks[idx++]);
+      if (!started && idx > 0) { started = true; resolve({ ok: true }); }
+      if (entry.error && !started) { entry.listeners.delete(pump); resolve({ ok: false, error: entry.error }); }
+      if (entry.done) entry.listeners.delete(pump);
+    };
+    entry.listeners.add(pump);
+    pump();
+  });
+}
+
+// ---------------- 跟读录音 ----------------
+let rec = null;
+let lastRec = null; // Float32Array @16k
+const REC_RATE = 16000;
+
+async function startRec() {
+  if (rec) return;
+  stopAll();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+  });
+  const c = new AudioContext({ sampleRate: REC_RATE });
+  const src = c.createMediaStreamSource(stream);
+  const proc = c.createScriptProcessor(4096, 1, 1);
+  const bufs = [];
+  proc.onaudioprocess = (e) => bufs.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(proc);
+  proc.connect(c.destination);
+  rec = { stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
+}
+
+function wavB64(f32, rate) {
+  const i16 = f32ToI16(f32);
+  const buf = new ArrayBuffer(44 + i16.length * 2);
+  const v = new DataView(buf);
+  const w = (o, s) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
+  w(0, "RIFF"); v.setUint32(4, 36 + i16.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, i16.length * 2, true);
+  new Int16Array(buf, 44).set(i16);
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function stopRec() {
+  if (!rec) return null;
+  clearTimeout(rec.timer);
+  rec.proc.disconnect();
+  rec.stream.getTracks().forEach((t) => t.stop());
+  rec.c.close();
+  let f = concatF32(rec.bufs);
+  rec = null;
+  // 去掉前后静音
+  const th = 0.015;
+  let a = 0, b = f.length - 1;
+  while (a < f.length && Math.abs(f[a]) < th) a++;
+  while (b > a && Math.abs(f[b]) < th) b--;
+  f = f.slice(Math.max(0, a - 1600), Math.min(f.length, b + 3200));
+  lastRec = f;
+  return { b64: wavB64(f, REC_RATE), seconds: f.length / REC_RATE };
+}
+
+// ---------------- 消息 ----------------
+chrome.runtime.onMessage.addListener((msg, _s, send) => {
+  if (msg.target !== "offscreen") return;
+  (async () => {
+    switch (msg.type) {
+      case "analyze":
+        await dictReady;
+        return FTPhon.analyze(msg.text, { threshold: msg.threshold });
+      case "lookup":
+        await dictReady;
+        return FTPhon.lookup(msg.word);
+      case "play": {
+        stopAll();
+        mp3 = new Audio("data:audio/mp3;base64," + msg.b64);
+        try { await mp3.play(); return { ok: true }; } catch (e) { return { ok: false, error: String(e) }; }
+      }
+      case "rt-speak":
+      case "rt-prefetch": {
+        let entry = rtCache.get(msg.key) || (await fromDisk(msg.key));
+        if (!entry) {
+          if (!msg.ek) return { ok: false, needKey: true };
+          entry = realtimeFetch(msg);
+        }
+        if (msg.type === "rt-prefetch") return { ok: true };
+        return playEntry(entry);
+      }
+      case "rec-start":
+        try { await startRec(); return { ok: true }; }
+        catch (e) { return { ok: false, error: e.name === "NotAllowedError" ? "MIC_DENIED" : String(e.message || e) }; }
+      case "rec-stop": {
+        const r = stopRec();
+        return r ? { ok: true, ...r } : { ok: false, error: "没有在录音" };
+      }
+      case "rec-play":
+        if (!lastRec) return { ok: false, error: "还没有录音" };
+        stopAll();
+        schedule(lastRec, REC_RATE);
+        return { ok: true };
+      default:
+        stopAll();
+        return { ok: true };
+    }
+  })().then(send, (e) => send({ ok: false, error: String(e?.message || e) }));
+  return true;
+});

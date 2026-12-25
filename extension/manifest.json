@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "FastTranslate 划词翻译·连音",
+  "version": "0.3.0",
+  "description": "选取英文 → Alt+T：繁中翻译、生词音标、北美连音朗读与标注",
+  "permissions": [
+    "offscreen",
+    "storage",
+    "tts",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "https://api.anthropic.com/*",
+    "https://texttospeech.googleapis.com/*",
+    "https://api.openai.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
+    }
+  ],
+  "commands": {
+    "translate-selection": {
+      "suggested_key": {
+        "default": "Alt+T",
+        "mac": "Alt+T"
+      },
+      "description": "翻译选取的文字"
+    }
+  },
+  "options_page": "options.html",
+  "action": {
+    "default_title": "FastTranslate（点此打开设定）"
+  }
+}
