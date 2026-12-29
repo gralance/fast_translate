@@ -238,7 +238,17 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
       }
       case "rec-start":
         try { await startRec(); return { ok: true }; }
-        catch (e) { return { ok: false, error: e.name === "NotAllowedError" ? "MIC_DENIED" : String(e.message || e) }; }
+        catch (e) {
+          rec = null;
+          const M = {
+            NotAllowedError: "MIC_DENIED",
+            NotFoundError: "找不到麦克风：请确认已接上麦克风或耳机",
+            NotReadableError: "麦克风被其他程序占用（例如 Zoom、FaceTime、课堂逐字稿），请先关闭再试",
+            OverconstrainedError: "选择的麦克风已不存在，请到 Chrome 设定选择其他麦克风",
+            AbortError: "麦克风启动被中断，请再按一次",
+          };
+          return { ok: false, error: M[e.name] || `${e.name || "Error"}：${e.message || e}` };
+        }
       case "rec-stop": {
         const r = stopRec();
         return r ? { ok: true, ...r } : { ok: false, error: "没有在录音" };

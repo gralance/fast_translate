@@ -346,7 +346,21 @@ async function ensureOffscreen() {
     reasons: ["AUDIO_PLAYBACK", "USER_MEDIA"],
     justification: "播放英文朗读音频、跟读录音、常驻本地词典",
   });
-  try { await creatingOffscreen; } finally { creatingOffscreen = null; }
+  try { await creatingOffscreen; }
+  catch (e) { if (!/single offscreen|already/i.test(String(e.message))) throw e; } // 并发建立时另一个已建好
+  finally { creatingOffscreen = null; }
+}
+// 送讯息给 offscreen；它可能被 Chrome 闲置回收（收不到回应），此时重建后再送一次
+async function toOffscreen(msg) {
+  for (let k = 0; k < 2; k++) {
+    await ensureOffscreen();
+    try {
+      const r = await chrome.runtime.sendMessage({ target: "offscreen", ...msg });
+      if (r !== undefined) return r;
+    } catch (e) { if (k) throw e; }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return undefined;
 }
 
 async function stopAudio() {
@@ -506,8 +520,7 @@ chrome.runtime.onConnect.addListener((port) => {
       }
     } else if (msg.type === "rec-start") {
       try {
-        await ensureOffscreen();
-        const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-start" });
+        const r = await toOffscreen({ type: "rec-start" });
         post({ type: "rec", state: r?.ok ? "recording" : "error", error: r?.error || (r ? undefined : "录音模块没有回应") });
       } catch (e) { post({ type: "rec", state: "error", error: "无法启动录音：" + (e.message || e) }); }
     } else if (msg.type === "rec-stop") {

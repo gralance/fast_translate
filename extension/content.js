@@ -192,7 +192,7 @@
         c.score = null; c.rec = "starting"; render();
         port.postMessage({ type: "rec-start" });
         setTimeout(() => { if (current === c && c.rec === "starting") {
-          c.rec = "error"; c.recError = "麦克风没有回应：请到设定页按「授权麦克风」，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已允许 Chrome。"; render(); } }, 8000);
+          c.rec = "error"; c.recError = "麦克风没有回应：请到设定页按「授权麦克风」，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已允许 Chrome。"; render(); } }, 15000); // 蓝牙耳机切换到通话模式可能要好几秒
       }
     };
     card.querySelector(".myrec")?.addEventListener("click", () => port.postMessage({ type: "rec-play" }));
