@@ -403,6 +403,15 @@
       late.forEach((n) => applyFallback(me, n));
       if (!me.error) me.error = `部分结果超时（${late.join("、")}），已改用本地结果。`;
       render();
+      // 诊断：问背景程式现在的状态，直接显示在卡片上
+      const diag = chrome.runtime.sendMessage({ type: "ft-diag" });
+      const timeout = new Promise((r) => setTimeout(() => r(null), 2000));
+      Promise.race([diag, timeout]).then((d) => {
+        if (current !== me) return;
+        me.error += d ? ` 〔诊断：背景 v${d.version}，已运行 ${d.upSec}s，词典${d.dict ? "已载入" : "未载入"}，进行中 ${d.inflight}，最后请求 ${d.lastEnrich ? d.lastEnrich.step + "，" + d.lastEnrich.agoSec + "s 前" : "无（背景没收到请求）"}〕`
+          : " 〔诊断：背景程式没有回应〕";
+        render();
+      }).catch((e) => { if (current === me) { me.error += ` 〔诊断失败：${e.message}〕`; render(); } });
     }, SECTION_TIMEOUT_MS);
     await fetchLocalTranslation(me);
   }

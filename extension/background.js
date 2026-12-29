@@ -44,8 +44,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
     case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
     case "ft-warm": warmUp(); return;
+    case "ft-diag": reply(diagnostics()); return;
   }
 });
+
+// 卡片超时时回报背景程式状态，方便不开 DevTools 就能判断卡在哪里
+const SW_STARTED = Date.now();
+let lastEnrich = null; // { at, step }
+function diagnostics() {
+  return { version: chrome.runtime.getManifest().version, upSec: Math.round((Date.now() - SW_STARTED) / 1000),
+    dict: FTPhon.ready, inflight: inflight.size, lastEnrich: lastEnrich && { ...lastEnrich, agoSec: Math.round((Date.now() - lastEnrich.at) / 1000) } };
+}
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
@@ -382,8 +391,10 @@ function prefetchAudio(text, s) {
 // 卡片打开：每个区块完成就送 {type:"section"}；失败则送 failed（卡片改用本地后备）
 async function handleEnrich(text, post, signal) {
   console.log(LOG, "enrich start", text.length, "chars");
+  lastEnrich = { at: Date.now(), step: "start" };
   const job = await startEnrich(text);
   job.claimed = true;
+  lastEnrich.step = "sections running";
   signal.addEventListener("abort", () => job.ctrl.abort()); // 卡片关闭：中止未完成的请求
   prefetchAudio(text, job.s);
   const t0 = performance.now();
