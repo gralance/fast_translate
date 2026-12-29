@@ -1,7 +1,7 @@
 // FastTranslate background service worker
 // 负责：快捷键 / 右键选单、调用大模型（streaming）、TTS、缓存、经 offscreen 播放与录音、跟读评分、每日备份
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
-importScripts("lib/util.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js");
+importScripts("lib/util.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js");
 
 const { LRU, bytesToBase64, extractJsonObject } = FTUtil;
 const LOG = "[ft:bg]";
@@ -240,7 +240,18 @@ function engineOf(section, s) {
 }
 
 // 本地分析（离线词典 + 连音规则），通常 < 20 ms
-const analyzeLocal = (text, s) => toOffscreen({ type: "analyze", text, threshold: +s.vocabThreshold || 8000 });
+// 直接在 service worker 里查词典（不经 offscreen，少一个会卡住的环节）；service worker 每次被唤醒时重新载入（约 0.1 秒）
+let dictLoad = null;
+function ensureDict() {
+  dictLoad ??= FTPhon.load(chrome.runtime.getURL("data/dict.json"), chrome.runtime.getURL("data/cmu-extra.json"))
+    .catch((e) => { dictLoad = null; throw e; });
+  return dictLoad;
+}
+ensureDict().catch((e) => console.warn(LOG, "dict load failed", errText(e)));
+async function analyzeLocal(text, s) {
+  await withTimeout(ensureDict(), OFFSCREEN_TIMEOUT_MS, "dict load");
+  return FTPhon.analyze(text, { threshold: +s.vocabThreshold || 8000 });
+}
 
 // 各区块的执行函数：({text, s, local, signal}) → data；local 是 Promise<本地分析>
 const sectionRunners = {
@@ -367,8 +378,8 @@ async function handleEnrich(text, post, signal) {
   signal.addEventListener("abort", () => job.ctrl.abort()); // 卡片关闭：中止未完成的请求
   prefetchAudio(text, job.s);
   const t0 = performance.now();
-  const localData = await job.local.catch(() => null);
-  if (localData) post({ type: "local", data: localData });
+  // 本地分析只当后备资料：不阻塞各区块（之前在这里 await，offscreen 卡住时整张卡片一直转圈）
+  job.local.then((d) => d && post({ type: "local", data: d }), () => {});
   await Promise.all(Object.entries(job.sections).map(async ([name, promise]) => {
     try {
       const { data, cached } = await promise;
@@ -477,14 +488,21 @@ async function ensureOffscreen() {
   finally { creatingOffscreen = null; }
 }
 
+const OFFSCREEN_TIMEOUT_MS = 4000;
+function withTimeout(promise, ms, what) {
+  let timer;
+  return Promise.race([promise, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} 超时（${ms} ms）`)), ms); })]).finally(() => clearTimeout(timer));
+}
+
 // 送讯息给 offscreen；它可能被 Chrome 闲置回收（收不到回应），此时重建后再送一次
 async function toOffscreen(msg) {
   for (let attempt = 0; attempt < 2; attempt++) {
     await ensureOffscreen();
     try {
-      const r = await chrome.runtime.sendMessage({ target: "offscreen", ...msg });
+      // offscreen 没回应时不能无限等待（否则卡片所有区块一直转圈）
+      const r = await withTimeout(chrome.runtime.sendMessage({ target: "offscreen", ...msg }), OFFSCREEN_TIMEOUT_MS, `offscreen ${msg.type}`);
       if (r !== undefined) return r;
-    } catch (e) { if (attempt) throw e; }
+    } catch (e) { console.warn(LOG, "offscreen", msg.type, "attempt", attempt + 1, "failed:", errText(e)); if (attempt) throw e; }
     await new Promise((r) => setTimeout(r, 150));
   }
   return undefined;

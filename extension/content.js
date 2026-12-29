@@ -282,6 +282,7 @@
   }
 
   const SECTIONS = ["tr", "ipa", "link", "vocab"];
+  const SECTION_TIMEOUT_MS = 15000;
 
   // 区块完成：整块套用
   function applySection(me, name, data) {
@@ -393,6 +394,15 @@
     render();
     if (!connectPort(me, t0)) return;
     port.postMessage({ type: "enrich", text });
+    // 保险：任何区块超过 SECTION_TIMEOUT_MS 还没回来，就改用本地后备并显示原因，绝不无限转圈
+    setTimeout(() => {
+      if (current !== me || allSectionsDone(me)) return;
+      const late = SECTIONS.filter((n) => me.sec[n] === "loading");
+      console.warn("[ft:content] sections timed out", late);
+      late.forEach((n) => applyFallback(me, n));
+      if (!me.error) me.error = `部分结果超时（${late.join("、")}），已改用本地结果。`;
+      render();
+    }, SECTION_TIMEOUT_MS);
     await fetchLocalTranslation(me);
   }
 
