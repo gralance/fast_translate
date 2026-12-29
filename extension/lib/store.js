@@ -23,6 +23,7 @@
       const req = fn(t.objectStore(store));
       t.oncomplete = () => res(req?.result);
       t.onerror = () => rej(t.error);
+      t.onabort = () => rej(t.error || new Error(`[ft:store] transaction aborted (${store})`)); // 例如超出配额
     });
   };
   g.FTStore = {
