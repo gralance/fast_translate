@@ -2,7 +2,8 @@
 importScripts("lib/store.js", "lib/backup.js");
 
 // ---------- 每日自动备份（rolling 3 天） ----------
-chrome.alarms.create("ft-backup", { periodInMinutes: 60, delayInMinutes: 1 });
+// service worker 每次被唤醒都会执行这里：已有 alarm 就不要重建（重建会把排程往后推）
+chrome.alarms.get("ft-backup").then((a) => a || chrome.alarms.create("ft-backup", { periodInMinutes: 60, delayInMinutes: 1 }));
 chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ft-backup") FTBackup.runIfDue().catch((e) => console.warn("backup", e)); });
 chrome.runtime.onStartup.addListener(() => FTBackup.runIfDue().catch(() => {}));
 // 负责：快捷键、调用 Claude（streaming）、调用 Google TTS、缓存、播放（经 offscreen）
