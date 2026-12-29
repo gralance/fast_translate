@@ -157,9 +157,16 @@ const REC_RATE = 16000;
 async function startRec() {
   if (rec) return;
   stopAll();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-  });
+  const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  // 预设用 MacBook 内建麦克风（避免蓝牙耳机切换通话模式的延迟与失败）；找不到再用系统预设
+  let deviceId;
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    deviceId = devs.find((d) => d.kind === "audioinput" && /MacBook|Built-in|内建|內建/i.test(d.label))?.deviceId;
+  } catch {}
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base }); }
+  catch (e) { if (!deviceId || e.name === "NotAllowedError") throw e; stream = await navigator.mediaDevices.getUserMedia({ audio: base }); }
   const c = new AudioContext({ sampleRate: REC_RATE });
   const src = c.createMediaStreamSource(stream);
   const proc = c.createScriptProcessor(4096, 1, 1);
