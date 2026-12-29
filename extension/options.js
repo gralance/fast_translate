@@ -36,11 +36,11 @@ $("test").onclick = async () => {
 };
 $("dl").onclick = async () => {
   const t = $("tmsg");
-  if (!("Translator" in self)) { t.textContent = "此 Chrome 版本不支持 Translator API（需 Chrome 138+），将只使用 Claude 翻译。"; return; }
+  if (!("Translator" in self)) { t.textContent = "此 Chrome 不支持内建翻译（Translator API）。不影响使用：翻译由本地模型或 AI 负责，内建翻译只是离线时的备用。"; return; }
   const opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
   try {
     const a = await Translator.availability(opts);
-    if (a === "unavailable") { t.textContent = "不支持 en→zh-Hant，将只使用 Claude 翻译。"; return; }
+    if (a === "unavailable") { t.textContent = "Chrome 内建翻译不支持 英→繁中。不影响使用：翻译由本地模型或 AI 负责，内建翻译只是离线时的备用。"; return; }
     t.textContent = a === "available" ? "已就绪 ✓" : "下载中…";
     const tr = await Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => (t.textContent = `下载中 ${Math.round(e.loaded * 100)}%`)); } });
     t.textContent = "已就绪 ✓ 测试：" + (await tr.translate("Hello, how are you?"));
