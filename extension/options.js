@@ -1,84 +1,119 @@
-// 设定页：读写 chrome.storage.local；预设值在 lib/settings.js（FT_DEFAULTS）
+// 設定頁：讀寫 chrome.storage.local；預設值在 lib/settings.js（FT_DEFAULTS）
 const DEFAULTS = FT_DEFAULTS;
 const $ = (id) => document.getElementById(id);
 const esc = FTUtil.escapeHtml;
+const KEYS = ["openaiKey", "anthropicKey", "googleKey"];
+const mask = (k) => (k ? `已儲存（••••${k.slice(-4)}）` : "未設定");
+
+// ---------- 分頁（hash） ----------
+function showTab() {
+  const t = (location.hash || "#basic").slice(1);
+  document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === "tab-" + t));
+  document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + t));
+}
+addEventListener("hashchange", showTab); showTab();
+
+// ---------- 載入 ----------
+let cur = {};
+function renderKeys() {
+  for (const k of KEYS) { const st = $(k + "-state"); st.textContent = mask(cur[k]); st.classList.toggle("none", !cur[k]); }
+  const need = cur.provider === "claude" ? "anthropicKey" : "openaiKey";
+  const b = $("noKey");
+  b.hidden = !!cur[need];
+  b.textContent = `尚未設定 ${cur.provider === "claude" ? "Anthropic" : "OpenAI"} API Key：選字卡片的大模型功能將無法使用，請在下方貼上金鑰。`;
+}
 chrome.storage.local.get(DEFAULTS, (s) => {
+  cur = s;
   for (const k in DEFAULTS) {
     const el = $(k);
-    if (!el) continue;
+    if (!el || KEYS.includes(k)) continue;
     if (typeof DEFAULTS[k] === "boolean") { el.checked = s[k]; continue; }
     el.value = s[k];
-    if (el.tagName === "SELECT" && el.value !== s[k]) el.value = DEFAULTS[k]; // 旧值已不在选单中
+    if (el.tagName === "SELECT" && el.value !== s[k]) el.value = DEFAULTS[k]; // 舊值已不在選單中
   }
+  renderKeys();
 });
-function collect() {
-  const o = {};
-  for (const k in DEFAULTS) {
-    const el = $(k);
-    if (!el) continue;
-    o[k] = typeof DEFAULTS[k] === "boolean" ? el.checked : el.value.trim() || (k.endsWith("Key") ? "" : DEFAULTS[k]);
-  }
-  return o;
+
+// ---------- 自動儲存 ----------
+let flashT;
+function flash() { $("saved").classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => $("saved").classList.remove("show"), 1200); }
+async function save(o) { Object.assign(cur, o); await chrome.storage.local.set(o); renderKeys(); flash(); }
+const timers = {};
+for (const k in DEFAULTS) {
+  const el = $(k);
+  if (!el) continue;
+  const commit = () => {
+    if (KEYS.includes(k)) {
+      const v = el.value.trim();
+      if (!v) return; // 留空絕不覆寫已存的金鑰
+      el.value = ""; return save({ [k]: v });
+    }
+    const v = typeof DEFAULTS[k] === "boolean" ? el.checked : el.value.trim() || DEFAULTS[k];
+    save({ [k]: v });
+  };
+  const deb = () => { clearTimeout(timers[k]); timers[k] = setTimeout(commit, 500); };
+  el.addEventListener(el.tagName === "INPUT" && !["checkbox"].includes(el.type) ? "input" : "change", deb);
+  if (el.tagName === "INPUT") el.addEventListener("blur", () => { clearTimeout(timers[k]); commit(); });
 }
-$("save").onclick = async () => {
-  await chrome.storage.local.set(collect());
-  $("msg").textContent = "已保存 ✓"; setTimeout(() => ($("msg").textContent = ""), 1500);
-};
-$("save2").onclick = () => $("save").click();
-$("test").onclick = async () => {
-  await chrome.storage.local.set(collect());
+document.querySelectorAll("[data-clear]").forEach((b) => (b.onclick = () => {
+  const k = b.dataset.clear;
+  if (!cur[k] || !confirm("確定清除已儲存的金鑰？")) return;
+  $(k).value = ""; save({ [k]: "" });
+}));
+
+$("test").onclick = () => {
   const port = chrome.runtime.connect({ name: "ft" });
   port.onMessage.addListener((m) => {
-    $("msg").textContent = m.type === "error" ? m.message : `引擎：${m.engine}`;
-    port.disconnect(); // 测试只需要一个回应
+    $("tts-msg").textContent = m.type === "error" ? m.message : `引擎：${m.engine}`;
+    port.disconnect();
   });
   port.postMessage({ type: "speak", text: "What do you want to do about it? Let me check it out.", rate: 1 });
 };
 $("dl").onclick = async () => {
   const t = $("tmsg");
-  if (!("Translator" in self)) { t.textContent = "此 Chrome 不支持内建翻译（Translator API）。不影响使用：翻译由本地模型或 AI 负责，内建翻译只是离线时的备用。"; return; }
+  if (!("Translator" in self)) { t.textContent = "此 Chrome 不支援內建翻譯（Translator API）。不影響使用：翻譯由本地模型或 AI 負責，內建翻譯只是離線時的備用。"; return; }
   const opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
   try {
     const a = await Translator.availability(opts);
-    if (a === "unavailable") { t.textContent = "Chrome 内建翻译不支持 英→繁中。不影响使用：翻译由本地模型或 AI 负责，内建翻译只是离线时的备用。"; return; }
-    t.textContent = a === "available" ? "已就绪 ✓" : "下载中…";
-    const tr = await Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => (t.textContent = `下载中 ${Math.round(e.loaded * 100)}%`)); } });
-    t.textContent = "已就绪 ✓ 测试：" + (await tr.translate("Hello, how are you?"));
-  } catch (e) { t.textContent = "失败：" + e.message; }
+    if (a === "unavailable") { t.textContent = "Chrome 內建翻譯不支援 英→繁中。不影響使用：翻譯由本地模型或 AI 負責，內建翻譯只是離線時的備用。"; return; }
+    t.textContent = a === "available" ? "已就緒 ✓" : "下載中…";
+    const tr = await Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => (t.textContent = `下載中 ${Math.round(e.loaded * 100)}%`)); } });
+    t.textContent = "已就緒 ✓ 測試：" + (await tr.translate("Hello, how are you?"));
+  } catch (e) { t.textContent = "失敗：" + e.message; }
 };
 
-// ---------- 麦克风授权（扩展页面才能弹出授权视窗） ----------
+// ---------- 麥克風授權（擴充頁面才能彈出授權視窗） ----------
 $("mic").onclick = async () => {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
     s.getTracks().forEach((t) => t.stop());
-    $("micmsg").textContent = " 已授权 ✓";
-  } catch (e) { $("micmsg").textContent = " 授权失败：" + e.message; }
+    $("micmsg").textContent = " 已授權 ✓";
+  } catch (e) { $("micmsg").textContent = " 授權失敗：" + e.message; }
 };
-navigator.permissions?.query({ name: "microphone" }).then((p) => { if (p.state === "granted") $("micmsg").textContent = " 已授权 ✓"; });
+navigator.permissions?.query({ name: "microphone" }).then((p) => { if (p.state === "granted") $("micmsg").textContent = " 已授權 ✓"; });
 
-// ---------- 发音报告 ----------
+// ---------- 發音報告 ----------
 const CAT = {
-  th: "th 音 /θ ð/", v_w: "v 与 w", l_n: "l 与 n", r: "r 音", final_consonant: "词尾辅音", vowel_length: "长短元音",
-  ae_e: "/æ/ 与 /ɛ/", schwa: "弱读 /ə/", flap_t: "闪音 t", linking: "连音", word_stress: "单词重音",
-  sentence_stress: "句子重音", intonation: "语调", s_ed_ending: "-s / -ed 词尾", dark_l: "词尾 l", nasal: "鼻音", other: "其他",
+  th: "th 音 /θ ð/", v_w: "v 與 w", l_n: "l 與 n", r: "r 音", final_consonant: "詞尾輔音", vowel_length: "長短元音",
+  ae_e: "/æ/ 與 /ɛ/", schwa: "弱讀 /ə/", flap_t: "閃音 t", linking: "連音", word_stress: "單字重音",
+  sentence_stress: "句子重音", intonation: "語調", s_ed_ending: "-s / -ed 詞尾", dark_l: "詞尾 l", nasal: "鼻音", other: "其他",
 };
 async function report() {
   const all = (await FTStore.all("attempts")).sort((a, b) => a.ts - b.ts);
-  if (!all.length) { $("report").textContent = "还没有跟读记录。"; return; }
+  if (!all.length) { $("report").textContent = "還沒有跟讀紀錄。"; return; }
   const avg = (arr) => Math.round(arr.reduce((x, y) => x + (+y || 0), 0) / arr.length);
   const recent = all.slice(-10), first = all.slice(0, 10);
   const counts = {}, tips = {};
   for (const a of all.slice(-30)) for (const p of a.patterns || []) { counts[p.category] = (counts[p.category] || 0) + 1; tips[p.category] = p.tip; }
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const dims = ["accuracy", "fluency", "linking", "prosody"], names = { accuracy: "准确", fluency: "流畅", linking: "连音", prosody: "重音语调" };
-  // 记录内容来自网页选取文字与模型输出：一律跳脱，避免在扩展页面执行注入的 HTML
+  const dims = ["accuracy", "fluency", "linking", "prosody"], names = { accuracy: "準確", fluency: "流暢", linking: "連音", prosody: "重音語調" };
+  // 紀錄內容來自網頁選取文字與模型輸出：一律跳脫，避免在擴充頁面執行注入的 HTML
   $("report").innerHTML = `
-    <p>共 ${all.length} 次跟读 · 最近 10 次平均 <b>${avg(recent.map((a) => a.overall))}</b> 分（最早 10 次 ${avg(first.map((a) => a.overall))} 分）</p>
+    <p>共 ${all.length} 次跟讀 · 最近 10 次平均 <b>${avg(recent.map((a) => a.overall))}</b> 分（最早 10 次 ${avg(first.map((a) => a.overall))} 分）</p>
     <p>${dims.map((d) => `${names[d]} ${avg(recent.map((a) => a.scores?.[d]))}`).join(" · ")}</p>
-    <p><b>最常出现的问题（最近 30 次）</b></p>
-    <ol>${top.map(([k, n]) => `<li><b>${esc(CAT[k] || k)}</b>（${n} 次）：${esc(tips[k])}</li>`).join("") || "<li>暂无</li>"}</ol>
-    <p><b>最近记录</b></p>
+    <p><b>最常出現的問題（最近 30 次）</b></p>
+    <ol>${top.map(([k, n]) => `<li><b>${esc(CAT[k] || k)}</b>（${n} 次）：${esc(tips[k])}</li>`).join("") || "<li>暫無</li>"}</ol>
+    <p><b>最近紀錄</b></p>
     <ul>${all.slice(-8).reverse().map((a) => `<li>${new Date(a.ts).toLocaleString()} · <b>${esc(a.overall)}</b> 分 · ${esc(String(a.text || "").slice(0, 60))}</li>`).join("")}</ul>`;
 }
 report();
@@ -86,31 +121,31 @@ report();
 async function cacheStats() {
   const [e, a, t] = await Promise.all(["enrich", "audio", "attempts"].map((s) => FTStore.count(s)));
   const est = await navigator.storage?.estimate?.();
-  $("cache").textContent = `已缓存：${e} 段 AI 解说、${a} 段朗读音频、${t} 次跟读记录${est ? `（共约 ${(est.usage / 1048576).toFixed(1)} MB）` : ""}`;
+  $("cache").textContent = `已快取：${e} 段 AI 解說、${a} 段朗讀音訊、${t} 次跟讀紀錄${est ? `（共約 ${(est.usage / 1048576).toFixed(1)} MB）` : ""}`;
 }
 cacheStats();
 $("clear").onclick = async () => {
-  if (!confirm("清除 AI 解说与朗读音频缓存？（跟读记录会保留）")) return;
+  if (!confirm("清除 AI 解說與朗讀音訊快取？（跟讀紀錄會保留）")) return;
   await FTStore.clear("enrich"); await FTStore.clear("audio"); cacheStats();
 };
 
-// ---------- 备份 / 还原 ----------
+// ---------- 備份 / 還原 ----------
 const bkMsg = (t) => ($("bkmsg").textContent = " " + t);
 function showLast() {
-  chrome.storage.local.get("ft_backup_last", ({ ft_backup_last }) => bkMsg(ft_backup_last ? `上次备份：${new Date(ft_backup_last).toLocaleString()}` : "尚未备份"));
+  chrome.storage.local.get("ft_backup_last", ({ ft_backup_last }) => bkMsg(ft_backup_last ? `上次備份：${new Date(ft_backup_last).toLocaleString()}` : "尚未備份"));
 }
 showLast();
 $("bkNow").onclick = async () => {
-  bkMsg("备份中…");
+  bkMsg("備份中…");
   const r = await chrome.runtime.sendMessage({ type: "backup-now" });
-  r?.ok ? showLast() : bkMsg("备份失败：" + (r?.error || "未知错误"));
+  r?.ok ? showLast() : bkMsg("備份失敗：" + (r?.error || "未知錯誤"));
 };
 $("bkRestore").onclick = () => $("bkFile").click();
 $("bkFile").onchange = async (e) => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const r = await chrome.runtime.sendMessage({ type: "backup-restore", data: JSON.parse(await f.text()) });
-    bkMsg(r?.ok ? "还原完成 ✓（请重新整理此页）" : "还原失败：" + r?.error);
-  } catch (err) { bkMsg("还原失败：" + err.message); }
+    bkMsg(r?.ok ? "還原完成 ✓（請重新整理此頁）" : "還原失敗：" + r?.error);
+  } catch (err) { bkMsg("還原失敗：" + err.message); }
   e.target.value = "";
 };

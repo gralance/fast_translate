@@ -1,135 +1,150 @@
 <!DOCTYPE html>
-<html lang="zh-Hant"><head><meta charset="utf-8"><title>FastTranslate 设定</title>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>FastTranslate 設定</title>
 <style>
-body{font:14px/1.6 -apple-system,"PingFang TC",sans-serif;max-width:640px;margin:32px auto;padding:0 16px;color:#1f2328}
-h1{font-size:20px} h2{font-size:15px;margin-top:28px;border-bottom:1px solid #eee;padding-bottom:4px}
-label{display:block;margin:12px 0 4px;font-weight:600} input,select{width:100%;padding:7px 9px;font-size:14px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
-.hint{color:#666;font-size:12px} button{padding:7px 16px;font-size:14px;border-radius:6px;border:1px solid #0969da;background:#0969da;color:#fff;cursor:pointer;margin-top:14px}
-button.ghost{background:#fff;color:#0969da} #msg,#tmsg{margin-left:10px;color:#1a7f37}
+body{font:14px/1.6 -apple-system,"PingFang TC",sans-serif;max-width:680px;margin:24px auto;padding:0 16px;color:#1f2328}
+h1{font-size:20px;margin:0 0 4px} h2{font-size:15px;margin-top:22px;border-bottom:1px solid #eee;padding-bottom:4px}
+nav{display:flex;gap:4px;border-bottom:1px solid #d0d7de;margin:16px 0 8px;flex-wrap:wrap}
+nav a{padding:8px 14px;color:#57606a;text-decoration:none;border-bottom:2px solid transparent}
+nav a.on{color:#1f2328;font-weight:600;border-bottom-color:#fd8c73}
+section{display:none} section.on{display:block}
+label{display:block;margin:12px 0 4px;font-weight:600} label.chk{font-weight:normal}
+input,select{width:100%;padding:7px 9px;font-size:14px;box-sizing:border-box;border:1px solid #ccc;border-radius:6px}
+input[type=checkbox]{width:auto}
+.hint{color:#666;font-size:12px} button{padding:6px 14px;font-size:13px;border-radius:6px;border:1px solid #0969da;background:#fff;color:#0969da;cursor:pointer;margin-top:10px}
+.row{display:flex;gap:8px;align-items:center} .row input{flex:1} .row button{margin-top:0;white-space:nowrap}
+.keystate{font-size:12px;color:#1a7f37;margin-top:2px} .keystate.none{color:#999}
+.banner{background:#fff8c5;border:1px solid #d4a72c;border-radius:6px;padding:8px 12px;margin:12px 0}
+details{margin-top:20px;border-top:1px dashed #ddd;padding-top:8px} summary{cursor:pointer;color:#57606a}
+#saved{position:fixed;top:12px;right:16px;background:#1a7f37;color:#fff;padding:3px 10px;border-radius:12px;font-size:12px;opacity:0;transition:opacity .3s}
+#saved.show{opacity:1} .msg{margin-left:8px;color:#1a7f37}
 </style></head><body>
-<h1>FastTranslate 设定</h1>
-<p class="hint">选取英文 → 按 <b>Alt+T</b>（可在 chrome://extensions/shortcuts 修改）。按 Esc 或点卡片外面关闭。</p>
+<div id="saved">已儲存 ✓</div>
+<h1>FastTranslate 設定</h1>
+<p class="hint">選取英文 → 按 <b>Alt+T</b>（可在 chrome://extensions/shortcuts 修改）。設定變更會自動儲存。</p>
+<nav>
+  <a href="#basic">基本</a><a href="#card">選字卡片</a><a href="#voice">語音</a><a href="#bi">雙語對照</a><a href="#data">資料</a>
+</nav>
 
-<h2>1. 本地即时翻译（Chrome 内建，免费）</h2>
-<p class="hint">第一次使用需下载 英文→繁体中文 语言包。下载后网页上的翻译会在约 0.1 秒内显示。</p>
-<button class="ghost" id="dl">下载 / 检查语言包</button><span id="tmsg"></span>
+<section id="tab-basic">
+  <div id="noKey" class="banner" hidden></div>
+  <label>AI 服務商</label>
+  <select id="provider"><option value="openai">OpenAI</option><option value="claude">Claude</option></select>
+  <label>OpenAI API Key</label>
+  <div class="row"><input id="openaiKey" type="password" placeholder="貼上 sk-… 後自動儲存" autocomplete="off"><button data-clear="openaiKey">清除</button></div>
+  <div class="keystate" id="openaiKey-state"></div>
+  <label>Anthropic API Key</label>
+  <div class="row"><input id="anthropicKey" type="password" placeholder="貼上 sk-ant-… 後自動儲存" autocomplete="off"><button data-clear="anthropicKey">清除</button></div>
+  <div class="keystate" id="anthropicKey-state"></div>
+  <p class="hint">欄位留空不會刪除已儲存的金鑰；要刪除請按「清除」。</p>
+  <h2>麥克風（跟讀評分用）</h2>
+  <button id="mic">授權麥克風</button><span id="micmsg" class="msg"></span>
+  <details><summary>進階</summary>
+    <label>OpenAI 模型（可直接輸入其他模型名稱）</label>
+    <input id="openaiModel" list="oaModels">
+    <datalist id="oaModels">
+      <option value="gpt-6-luna">最便宜、最快（推薦）</option>
+      <option value="gpt-5.6-luna">次便宜</option>
+      <option value="gpt-6.1-terra">品質較好</option>
+      <option value="gpt-6.2-sol">更好、較慢</option>
+      <option value="gpt-6.3-astra">最強、最貴最慢</option>
+    </datalist>
+    <label>Claude 模型</label>
+    <select id="claudeModel">
+      <option value="claude-haiku-5-5">claude-haiku-5-5（最快、最便宜，推薦）</option>
+      <option value="claude-sonnet-5-6">claude-sonnet-5-6（品質較好）</option>
+      <option value="claude-opus-5-6">claude-opus-5-6（品質最好、最慢）</option>
+    </select>
+    <label>Chrome 內建翻譯（僅離線備用）</label>
+    <button id="dl">下載 / 檢查語言包</button><span id="tmsg" class="msg"></span>
+  </details>
+</section>
 
-<h2>2. 大模型（连音、生词、语境翻译）</h2>
-<label>使用哪一家</label>
-<select id="provider"><option value="openai">OpenAI</option><option value="claude">Claude</option></select>
+<section id="tab-card">
+  <label>翻譯引擎</label>
+  <select id="trEngine">
+    <option value="local-1.8b">本地模型（HY-MT 1.8B）— 最快、免費（推薦）</option>
+    <option value="local-7b">本地模型（Hunyuan-MT 7B）— 較慢，術語會附英文</option>
+    <option value="llm">大模型（基本頁選的 OpenAI / Claude）</option>
+  </select>
+  <p class="hint">本地模型需先啟動「課堂逐字稿」App（lecture-transcriber 資料夾執行 npm start）。</p>
+  <label>生詞門檻：詞頻排名超過多少算生詞</label>
+  <input id="vocabThreshold" type="number" step="1000" min="1000">
+  <p class="hint">托福 100 分建議 8000；標太多就調高，標太少就調低。</p>
+  <details><summary>進階</summary>
+    <label>連音</label>
+    <select id="linkEngine"><option value="llm">本地規則 + 大模型修正（推薦）</option><option value="rules">只用本地規則（最快、免費）</option></select>
+    <label>生詞釋義</label>
+    <select id="senseEngine">
+      <option value="pick">詞典候選義項 + 大模型依語境挑選（推薦）</option>
+      <option value="dict">只用詞典第一個義項（最快、免費）</option>
+      <option value="llm">大模型直接寫釋義</option>
+    </select>
+    <label>英語程度（給 AI 參考）</label><input id="level">
+    <label class="chk"><input id="prefetchEnrich" type="checkbox"> 出現小圓點時就在背景開始分析</label>
+  </details>
+</section>
 
-<h3 style="font-size:14px;margin-top:18px">OpenAI</h3>
-<label>OpenAI API Key</label><input id="openaiKey" type="password" placeholder="sk-...">
-<label>OpenAI 模型（可直接输入其他模型名称）</label>
-<input id="openaiModel" list="oaModels">
-<datalist id="oaModels">
-  <option value="gpt-6-luna">最便宜、最快（$0.10 / $0.50 每百万 token，推荐）</option>
-  <option value="gpt-5.6-luna">次便宜（$0.20 / $1.20）</option>
-  <option value="gpt-6.1-terra">品质较好（$1 / $5）</option>
-  <option value="gpt-6.2-sol">更好、较慢（$2 / $10）</option>
-  <option value="gpt-6.3-astra">最新最强、最贵最慢（$8 / $40）</option>
-</datalist>
-<p class="hint">默认 gpt-6-luna 最省钱；如果音标或连音说明常出错，改用 gpt-6.1-terra。（价格据 OpenAI 官方价格页，2026-12）</p>
+<section id="tab-voice">
+  <label>朗讀引擎</label>
+  <select id="ttsEngine">
+    <option value="auto">自動（OpenAI → Google → 系統語音）</option>
+    <option value="openai">OpenAI TTS</option>
+    <option value="google">Google Cloud TTS</option>
+    <option value="system">Mac 系統語音（免費）</option>
+  </select>
+  <label>OpenAI 聲音</label>
+  <select id="openaiVoice">
+    <option value="marin">marin（女，推薦）</option><option value="cedar">cedar（男，推薦）</option>
+    <option value="alloy">alloy（中性）</option><option value="ash">ash（男）</option>
+    <option value="ballad">ballad（男）</option><option value="coral">coral（女）</option>
+    <option value="echo">echo（男）</option><option value="sage">sage（女）</option>
+    <option value="shimmer">shimmer（女）</option><option value="verse">verse（男）</option>
+  </select>
+  <button id="test">試聽</button><span id="tts-msg" class="msg"></span>
+  <details><summary>進階</summary>
+    <label>OpenAI 語音模型</label>
+    <select id="openaiTtsModel">
+      <option value="gpt-realtime-2.1-mini">gpt-realtime-2.1-mini（串流，推薦）</option>
+      <option value="gpt-realtime-2.1">gpt-realtime-2.1（品質較好、較貴）</option>
+      <option value="gpt-4o-mini-tts">gpt-4o-mini-tts（舊版，2027-01-06 停用）</option>
+      <option value="gpt-audio-1.5">gpt-audio-1.5（非串流）</option>
+    </select>
+    <label class="chk"><input id="prefetchAudio" type="checkbox"> 按快捷鍵時就預先生成朗讀（較快，多一點 TTS 費用）</label>
+    <h2>Google Cloud TTS（選填）</h2>
+    <label>Google API Key</label>
+    <div class="row"><input id="googleKey" type="password" placeholder="貼上 AIza… 後自動儲存" autocomplete="off"><button data-clear="googleKey">清除</button></div>
+    <div class="keystate" id="googleKey-state"></div>
+    <label>Google 聲音</label>
+    <select id="voice">
+      <option value="en-US-Neural2-J">en-US-Neural2-J（男）</option>
+      <option value="en-US-Neural2-F">en-US-Neural2-F（女）</option>
+      <option value="en-US-Chirp3-HD-Charon">en-US-Chirp3-HD-Charon（男，最自然）</option>
+      <option value="en-US-Chirp3-HD-Aoede">en-US-Chirp3-HD-Aoede（女，最自然）</option>
+    </select>
+  </details>
+</section>
 
-<h3 style="font-size:14px;margin-top:18px">Claude</h3>
-<label>Anthropic API Key</label><input id="anthropicKey" type="password" placeholder="sk-ant-...">
-<label>模型</label>
-<select id="claudeModel">
-  <option value="claude-haiku-5-5">claude-haiku-5-5（最快、最便宜，推荐）</option>
-  <option value="claude-sonnet-5-6">claude-sonnet-5-6（较慢，品质更好）</option>
-  <option value="claude-opus-5-6">claude-opus-5-6（最慢，品质最好）</option>
-</select>
-<label>英语程度（给 AI 参考）</label><input id="level">
-<label>本地生词门槛：词频排名超过多少算生词</label>
-<input id="vocabThreshold" type="number" step="1000" min="1000">
-<p class="hint">托福 100 分建议 8000；觉得标太多就调高（如 12000），标太少就调低（如 5000）。</p>
+<section id="tab-bi">
+  <p class="hint">整頁：右鍵 →「FastTranslate：整頁雙語對照」或 <b>Alt+Shift+T</b>（再按一次關閉）。<br>
+  YouTube：開啟英文 CC 字幕即自動顯示中英對照，播放器右下「雙」可開關。<br>
+  PDF：在 PDF 上按右鍵或 Alt+Shift+T 開啟雙語閱讀器。本機 PDF 需在 chrome://extensions 開啟「允許存取檔案網址」。</p>
+  <label>翻譯引擎</label>
+  <select id="biEngine">
+    <option value="local">Chrome 內建本地翻譯（免費、最快）</option>
+    <option value="llm">大模型（OpenAI / Claude，品質較好，會產生費用）</option>
+  </select>
+</section>
 
-<h3 style="font-size:14px;margin-top:18px">划词卡片：各区块的引擎</h3>
-<p class="hint">各区块同时送出、各自完成就显示。标准音标与生词音标一律用内建离线词典（CMUdict），不经过大模型。</p>
-<label>翻译</label>
-<select id="trEngine">
-  <option value="local-1.8b">本地模型（HY-MT 1.8B）— 最快、免费（推荐）</option>
-  <option value="local-7b">本地模型（Hunyuan-MT 7B）— 较慢，术语会附英文</option>
-  <option value="llm">大模型（上面选的 OpenAI / Claude）</option>
-</select>
-<p class="hint">本地模型需要先启动「课堂逐字稿」App（在 lecture-transcriber 资料夹执行 npm start），免费、离线。</p>
-<label>连音</label>
-<select id="linkEngine"><option value="llm">本地规则 + 大模型补充修正（推荐）</option><option value="rules">只用本地规则（最快、免费）</option></select>
-<label>生词释义</label>
-<select id="senseEngine">
-  <option value="pick">词典候选义项 + 大模型依语境挑选（推荐）</option>
-  <option value="dict">只用词典第一个义项（最快、免费）</option>
-  <option value="llm">大模型直接写释义</option>
-</select>
-<label><input id="prefetchEnrich" type="checkbox" style="width:auto"> 选取文字出现小圆点时就在背景开始分析（点开更快）</label>
-
-<h2>3. 朗读（自然连音）</h2>
-<label>朗读引擎</label>
-<select id="ttsEngine">
-  <option value="auto">自动（有 OpenAI Key 用 OpenAI，其次 Google，最后系统语音）</option>
-  <option value="openai">OpenAI TTS</option>
-  <option value="google">Google Cloud TTS</option>
-  <option value="system">Mac 系统语音（免费）</option>
-</select>
-<label>OpenAI 语音模型</label>
-<select id="openaiTtsModel">
-  <option value="gpt-realtime-2.1-mini">gpt-realtime-2.1-mini（Realtime，串流播放，推荐）</option>
-  <option value="gpt-realtime-2.1">gpt-realtime-2.1（Realtime，品质较好、较贵）</option>
-  <option value="gpt-4o-mini-tts">gpt-4o-mini-tts（旧版，2027-01-06 停用）</option>
-  <option value="gpt-audio-1.5">gpt-audio-1.5（非串流）</option>
-</select>
-<label>OpenAI 声音</label>
-<select id="openaiVoice">
-  <option value="marin">marin（女，官方推荐）</option><option value="cedar">cedar（男，官方推荐）</option>
-  <option value="alloy">alloy（中性）</option><option value="ash">ash（男）</option>
-  <option value="ballad">ballad（男）</option><option value="coral">coral（女）</option>
-  <option value="echo">echo（男）</option><option value="sage">sage（女）</option>
-  <option value="shimmer">shimmer（女）</option><option value="verse">verse（男）</option>
-</select>
-<h3 style="font-size:14px;margin-top:18px">Google Cloud TTS（选填）</h3>
-<p class="hint">需在 Google Cloud 启用 “Cloud Text-to-Speech API” 并建立 API Key。不填则使用 Mac 系统语音（连音较弱）。</p>
-<label>Google API Key</label><input id="googleKey" type="password" placeholder="AIza...">
-<label>声音</label>
-<select id="voice">
-  <option value="en-US-Neural2-J">en-US-Neural2-J（男）</option>
-  <option value="en-US-Neural2-F">en-US-Neural2-F（女）</option>
-  <option value="en-US-Chirp3-HD-Charon">en-US-Chirp3-HD-Charon（男，最自然）</option>
-  <option value="en-US-Chirp3-HD-Aoede">en-US-Chirp3-HD-Aoede（女，最自然）</option>
-</select>
-<label><input id="prefetchAudio" type="checkbox" style="width:auto"> 按下快捷键时就预先生成朗读音频（播放更快，会多一点 TTS 费用）</label>
-<button id="test" class="ghost">试听</button>
-
-<h2>4. 跟读评分</h2>
-<p class="hint">在卡片上按「🎙 跟读评分」，念完按「⏹ 结束跟读」，AI 会给分数并指出要改的发音。需要 OpenAI API Key 与网络。</p>
-<button class="ghost" id="mic">授权麦克风</button><span id="micmsg"></span>
-<label>评分模型</label>
-<select id="evalModel">
-  <option value="gpt-audio-1.5">gpt-audio-1.5（可直接听录音，推荐）</option>
-</select>
-
-<div><button id="save">保存</button><span id="msg"></span></div>
-
-<h2>5. 双语对照（整页 / YouTube / PDF）</h2>
-<p class="hint">整页：右键 →「FastTranslate：整页双语对照」，或按 <b>Alt+Shift+T</b>（再按一次关闭）。<br>
-YouTube：打开英文 CC 字幕即自动显示整句英文＋中文，播放器右下的「双」可开关。<br>
-PDF：在 PDF 上按右键或 Alt+Shift+T 打开双语阅读器，完成后按「另存为 PDF」。本机 PDF 需在 chrome://extensions 打开「允许存取档案网址」。</p>
-<label>翻译引擎</label>
-<select id="biEngine">
-  <option value="local">Chrome 内建本地翻译（免费、最快，推荐）</option>
-  <option value="llm">大模型（用上面选的 OpenAI / Claude，品质较好，会产生费用）</option>
-</select>
-<div><button id="save2">保存</button></div>
-
-<h2>6. 发音报告</h2>
-<div id="report" class="hint">载入中…</div>
-
-<h2>6. 离线缓存</h2>
-<p class="hint">离线词典（约 5 万词、美式音标、繁中释义）与连音规则已内建，不需下载。查过的段落、AI 解说与朗读音频会自动保存在本机，离线时也能重看、重听；没有缓存的朗读会改用 Mac 系统语音。</p>
-<div id="cache" class="hint"></div>
-<button class="ghost" id="clear">清除缓存</button>
-<h3>备份</h3>
-<p class="hint">每日自动备份跟读纪录、大模型结果与设定（不含 API key）到 下载/FastTranslate-backup（已链接 iCloud），只保留最近 3 天。</p>
-<button class="ghost" id="bkNow">立即备份</button> <button class="ghost" id="bkRestore">从备份还原…</button><input type="file" id="bkFile" accept=".json" hidden><span id="bkmsg"></span>
+<section id="tab-data">
+  <h2>發音報告</h2>
+  <div id="report" class="hint">載入中…</div>
+  <h2>備份</h2>
+  <p class="hint">每日自動備份跟讀紀錄、大模型結果與設定（不含 API key）到 下載/FastTranslate-backup，保留最近 3 天。</p>
+  <button id="bkNow">立即備份</button> <button id="bkRestore">從備份還原…</button><input type="file" id="bkFile" accept=".json" hidden><span id="bkmsg" class="msg"></span>
+  <h2>離線快取</h2>
+  <div id="cache" class="hint"></div>
+  <button id="clear">清除快取</button>
+</section>
 <script src="lib/util.js"></script>
 <script src="lib/settings.js"></script>
 <script src="lib/store.js"></script>
