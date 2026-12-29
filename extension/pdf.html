@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>FastTranslate PDF 双语对照</title>
+<style>
+:root{--w:760px}
+body{margin:0;background:#f2f3f5;color:#1f2328;font:16px/1.7 Georgia,"Times New Roman","PingFang TC","Noto Serif TC",serif}
+.bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid #ddd;padding:8px 16px;display:flex;gap:10px;align-items:center;
+  font:13px -apple-system,"PingFang TC",sans-serif}
+.bar b{font-size:14px;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar button,.bar label.btn{padding:5px 12px;border-radius:6px;border:1px solid #0969da;background:#0969da;color:#fff;cursor:pointer;font-size:13px}
+.bar button.ghost,.bar label.btn{background:#fff;color:#0969da}
+.bar button:disabled{opacity:.45;cursor:default}
+#prog{color:#666;flex:1}
+main{max-width:var(--w);margin:24px auto;background:#fff;padding:40px 56px;box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.pg{color:#999;font:12px -apple-system,sans-serif;text-align:center;margin:28px 0 8px;border-top:1px dashed #ddd;padding-top:6px}
+.pg:first-child{margin-top:0;border:0}
+.en{margin:14px 0 2px}
+.zh{margin:0 0 14px;color:#3b4a5c;font-family:-apple-system,"PingFang TC","Noto Sans TC",sans-serif;font-size:.95em}
+.zh.wait{color:#bbb}
+h2.en,h3.en{margin-top:22px}
+h2.en{font-size:1.4em} h3.en{font-size:1.15em}
+body.zh-only .en{display:none} body.zh-only .zh{color:#1f2328}
+#empty{text-align:center;color:#666;font:15px -apple-system,"PingFang TC",sans-serif;padding:60px 0}
+.err{color:#cf222e}
+@media print{
+  @page{margin:18mm 16mm}
+  body{background:#fff;font-size:11pt}
+  .bar{display:none} main{box-shadow:none;margin:0;padding:0;max-width:none}
+  .en,.zh,h2,h3{break-inside:avoid} .pg{break-after:avoid}
+}
+</style></head><body>
+<div class="bar">
+  <b id="title">PDF 双语对照</b>
+  <span id="prog"></span>
+  <label class="btn">打开本地 PDF<input type="file" id="file" accept="application/pdf" hidden></label>
+  <button class="ghost" id="mode">只看中文</button>
+  <button id="save" disabled>另存为 PDF</button>
+</div>
+<main id="doc"><div id="empty">载入中…</div></main>
+<script src="lib/bitrans.js"></script>
+<script type="module" src="pdfview.js"></script>
+</body></html>

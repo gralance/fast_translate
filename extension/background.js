@@ -22,6 +22,7 @@ const DEFAULTS = {
   openaiVoice: "marin",
   vocabThreshold: "8000",
   evalModel: "gpt-audio-1.5",
+  biEngine: "local",           // 双语对照：local（Chrome 内建）| llm（大模型）
 };
 
 async function getSettings() {
@@ -36,11 +37,79 @@ chrome.runtime.onMessage.addListener((msg, _s, reply) => {
   if (msg.type === "backup-now") { FTBackup.run().then((s) => reply({ ok: true, stamp: s }), (e) => reply({ ok: false, error: e.message })); return true; }
   if (msg.type === "backup-restore") { FTBackup.restore(msg.data).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: e.message })); return true; }
   if (msg?.type === "ft-warm") ensureOffscreen().catch(() => {});
+  if (msg?.type === "bi-translate") { biTranslate(msg.texts, msg.context).then((out) => reply({ ok: true, out }), (e) => reply({ ok: false, error: String(e.message || e) })); return true; }
 });
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
+// ---------------- 双语对照：右键选单 / 快捷键 ----------------
+const isPdfUrl = (u) => /\.pdf($|[?#])/i.test(u || "");
+const pdfViewer = (u) => chrome.tabs.create({ url: chrome.runtime.getURL("pdf.html") + "?file=" + encodeURIComponent(u) });
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({ id: "ft-page", title: "FastTranslate：整页双语对照（开 / 关）", contexts: ["page", "selection", "frame"] });
+    chrome.contextMenus.create({ id: "ft-pdf", title: "FastTranslate：PDF 双语对照", contexts: ["page", "frame"], documentUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "file:///*.pdf", "file:///*.PDF", "*://*/*.PDF"] });
+    chrome.contextMenus.create({ id: "ft-pdf-link", title: "FastTranslate：用双语对照打开这个 PDF", contexts: ["link"], targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"] });
+  });
+});
+async function togglePage(tab) {
+  if (!tab?.id) return;
+  if (isPdfUrl(tab.url)) return pdfViewer(tab.url);
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/bitrans.js", "page.js"] });
+  } catch (e) {
+    // 可能是 Chrome 内建 PDF 检视器（网址不以 .pdf 结尾）
+    const ct = await fetch(tab.url, { method: "HEAD" }).then((r) => r.headers.get("content-type") || "").catch(() => "");
+    if (/pdf/i.test(ct)) return pdfViewer(tab.url);
+    console.warn("[FT] 无法在此页执行", e);
+  }
+}
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "ft-page") togglePage(tab);
+  else if (info.menuItemId === "ft-pdf") pdfViewer(info.frameUrl || info.pageUrl || tab.url);
+  else if (info.menuItemId === "ft-pdf-link") pdfViewer(info.linkUrl);
+});
+
+// 大模型批次翻译：输入字串阵列，输出同长度阵列
+let biCache;
+async function biTranslate(texts, context = "") {
+  biCache ??= new LRU(3000);
+  const s = await getSettings();
+  const out = texts.map((t) => biCache.get(t));
+  const todo = texts.map((t, i) => (out[i] == null ? i : -1)).filter((i) => i >= 0);
+  if (!todo.length) return out;
+  const items = todo.map((i) => texts[i]);
+  const sys = `把使用者给的 JSON 字串阵列逐条翻译成自然流畅的繁体中文（台湾用语）。${context ? "背景：" + context + "。" : ""}
+专有名词、人名、程式码保留原文。只输出 JSON：{"t":[与输入同样数量与顺序的译文]}，不要其他文字。`;
+  let content;
+  if (s.provider === "claude" && s.anthropicKey) {
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-api-key": s.anthropicKey, "anthropic-version": "2026-10-21", "anthropic-dangerous-direct-browser-access": "true" },
+      body: JSON.stringify({ model: s.claudeModel, max_tokens: 8192, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: JSON.stringify(items) }] }),
+    });
+    if (!r.ok) throw new Error(`Claude API ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    content = (await r.json()).content?.map((c) => c.text || "").join("");
+  } else {
+    if (!s.openaiKey) throw new Error("没有可用的 API Key");
+    const body = { model: s.openaiModel, response_format: { type: "json_object" },
+      messages: [{ role: "system", content: sys }, { role: "user", content: JSON.stringify(items) }] };
+    if (!noEffortModels.has(s.openaiModel) && /^(gpt-[56]|o\d)/.test(s.openaiModel)) body.reasoning_effort = "none";
+    const call = (b) => fetch("https://api.openai.com/v1/chat/completions", { method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` }, body: JSON.stringify(b) });
+    let r = await call(body);
+    if (r.status === 400 && body.reasoning_effort) { noEffortModels.add(s.openaiModel); delete body.reasoning_effort; r = await call(body); }
+    if (!r.ok) throw new Error(`OpenAI API ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    content = (await r.json()).choices?.[0]?.message?.content;
+  }
+  const arr = JSON.parse((content || "").match(/\{[\s\S]*\}/)?.[0] || "{}").t;
+  if (!Array.isArray(arr) || arr.length !== items.length) throw new Error("大模型译文数量不符");
+  todo.forEach((i, k) => { out[i] = String(arr[k] || ""); if (out[i]) biCache.set(texts[i], out[i]); });
+  return out;
+}
+
 chrome.commands.onCommand.addListener(async (cmd, tab) => {
+  if (cmd === "bilingual-page") return togglePage(tab);
   if (cmd !== "translate-selection" || !tab?.id) return;
   chrome.tabs.sendMessage(tab.id, { type: "ft-trigger" }).catch(() => {});
 });

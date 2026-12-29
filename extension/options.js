@@ -2,7 +2,7 @@ const DEFAULTS = {
   anthropicKey: "", claudeModel: "claude-haiku-5-5", googleKey: "",
   voice: "en-US-Neural2-J", provider: "openai", openaiKey: "", openaiModel: "gpt-6-luna",
   ttsEngine: "auto", openaiTtsModel: "gpt-realtime-2.1-mini", openaiVoice: "marin", level: "TOEFL iBT 100 分（词汇量约 8,000–10,000）", prefetchAudio: true,
-  vocabThreshold: "8000", evalModel: "gpt-audio-1.5",
+  vocabThreshold: "8000", evalModel: "gpt-audio-1.5", biEngine: "local",
 };
 const $ = (id) => document.getElementById(id);
 chrome.storage.local.get(DEFAULTS, (s) => {
@@ -27,6 +27,7 @@ $("save").onclick = async () => {
   await chrome.storage.local.set(collect());
   $("msg").textContent = "已保存 ✓"; setTimeout(() => ($("msg").textContent = ""), 1500);
 };
+$("save2").onclick = () => $("save").click();
 $("test").onclick = async () => {
   await chrome.storage.local.set(collect());
   const port = chrome.runtime.connect({ name: "ft" });

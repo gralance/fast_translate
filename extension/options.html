@@ -90,7 +90,18 @@ button.ghost{background:#fff;color:#0969da} #msg,#tmsg{margin-left:10px;color:#1
 
 <div><button id="save">保存</button><span id="msg"></span></div>
 
-<h2>5. 发音报告</h2>
+<h2>5. 双语对照（整页 / YouTube / PDF）</h2>
+<p class="hint">整页：右键 →「FastTranslate：整页双语对照」，或按 <b>Alt+Shift+T</b>（再按一次关闭）。<br>
+YouTube：打开英文 CC 字幕即自动显示整句英文＋中文，播放器右下的「双」可开关。<br>
+PDF：在 PDF 上按右键或 Alt+Shift+T 打开双语阅读器，完成后按「另存为 PDF」。本机 PDF 需在 chrome://extensions 打开「允许存取档案网址」。</p>
+<label>翻译引擎</label>
+<select id="biEngine">
+  <option value="local">Chrome 内建本地翻译（免费、最快，推荐）</option>
+  <option value="llm">大模型（用上面选的 OpenAI / Claude，品质较好，会产生费用）</option>
+</select>
+<div><button id="save2">保存</button></div>
+
+<h2>6. 发音报告</h2>
 <div id="report" class="hint">载入中…</div>
 
 <h2>6. 离线缓存</h2>
