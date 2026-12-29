@@ -158,19 +158,16 @@ async function startRec() {
   if (rec) return;
   stopAll();
   const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  // 预设用 MacBook 内建麦克风（避免蓝牙耳机切换通话模式的延迟与失败）；找不到再用系统预设
-  let deviceId;
-  try {
-    const devs = await navigator.mediaDevices.enumerateDevices();
-    const ins = devs.filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications");
-    // 虚拟音频装置（Teams、Zoom、BlackHole 等）没有真实声音，绝不选
-    const VIRTUAL = /Teams|Zoom|BlackHole|Loopback|Soundflower|VB-?Cable|Aggregate|Multi-Output|Virtual|ManyCam|OBS|Krisp|Descript|Rogue|Camo/i;
-    const real = ins.filter((d) => !VIRTUAL.test(d.label));
-    deviceId = (real.find((d) => /MacBook|Built-in|内建|內建/i.test(d.label)) || real[0])?.deviceId;
-  } catch {}
-  let stream;
-  try { stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base }); }
-  catch (e) { if (!deviceId || e.name === "NotAllowedError") throw e; stream = await navigator.mediaDevices.getUserMedia({ audio: base }); }
+  // 只使用 MacBook 内建麦克风（使用者要求）：不用蓝牙耳机、不用 Teams/Zoom 等虚拟装置
+  const isBuiltIn = (d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications" && /MacBook|Built-in|内建|內建/i.test(d.label);
+  let devs = await navigator.mediaDevices.enumerateDevices();
+  if (devs.every((d) => !d.label)) { // 还没取得权限时看不到名称：先开一次再关掉，以取得名称
+    (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
+    devs = await navigator.mediaDevices.enumerateDevices();
+  }
+  const mic = devs.find(isBuiltIn);
+  if (!mic) throw Object.assign(new Error("找不到 MacBook 内建麦克风"), { name: "BuiltInMissing" });
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: mic.deviceId } } });
   const c = new AudioContext({ sampleRate: REC_RATE });
   const src = c.createMediaStreamSource(stream);
   const proc = c.createScriptProcessor(4096, 1, 1);
@@ -257,6 +254,7 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
             NotReadableError: "麦克风被其他程序占用（例如 Zoom、FaceTime、课堂逐字稿），请先关闭再试",
             OverconstrainedError: "选择的麦克风已不存在，请到 Chrome 设定选择其他麦克风",
             AbortError: "麦克风启动被中断，请再按一次",
+            BuiltInMissing: "找不到 MacBook 内建麦克风（只允许使用内建麦克风）",
           };
           return { ok: false, error: M[e.name] || `${e.name || "Error"}：${e.message || e}` };
         }
