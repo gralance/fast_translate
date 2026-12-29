@@ -3,20 +3,20 @@
 (() => {
   if (self.FTBi) return;
   const cache = new Map();
-  let translatorP = null;
-  let engineP = null;
+  let translatorPromise = null;
+  let enginePromise = null;
 
   function getEngine() {
-    engineP ??= new Promise((res) => {
+    enginePromise ??= new Promise((res) => {
       try { chrome.storage.local.get({ biEngine: "local" }, (s) => res(s.biEngine || "local")); }
       catch { res("local"); }
     });
-    return engineP;
+    return enginePromise;
   }
 
   function getTranslator() {
-    if (translatorP) return translatorP;
-    translatorP = (async () => {
+    if (translatorPromise) return translatorPromise;
+    translatorPromise = (async () => {
       if (!("Translator" in self)) return null;
       const opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
       const a = await Translator.availability(opts);
@@ -24,8 +24,8 @@
       if (a !== "available" && !navigator.userActivation?.isActive) return null;
       return Translator.create(opts);
     })().catch(() => null);
-    translatorP.then((t) => { if (!t) translatorP = null; });
-    return translatorP;
+    translatorPromise.then((t) => { if (!t) translatorPromise = null; }); // 不可用时下次再试（例如等到有使用者手势才能下载）
+    return translatorPromise;
   }
 
   async function viaLLM(texts, context) {
@@ -51,7 +51,7 @@
     if (todo.length) {
       const engine = await getEngine();
       let res = null;
-      if (engine === "llm") res = await viaLLM(todo, context).catch((e) => { console.warn("[FT] LLM", e); return null; });
+      if (engine === "llm") res = await viaLLM(todo, context).catch((e) => { console.warn("[ft:bitrans] LLM translate failed, falling back to local", e); return null; });
       if (!res) res = await viaLocal(todo);
       if (!res) res = await viaLLM(todo, context); // 本地不可用时退回大模型
       res.forEach((t, k) => { out[idx[k]] = t || ""; if (t) cache.set(todo[k], t); });

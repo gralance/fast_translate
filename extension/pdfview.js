@@ -3,6 +3,7 @@ import * as pdfjs from "./lib/pdfjs/pdf.min.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("lib/pdfjs/pdf.worker.min.mjs");
 
 const $ = (id) => document.getElementById(id);
+const BATCH_SIZE = 12; // 每次送翻译的段落数
 const doc = $("doc");
 let total = 0, done = 0, failed = 0, srcName = "document";
 
@@ -140,12 +141,13 @@ async function load(src) {
   });
   if (!jobs.length) { doc.insertAdjacentHTML("afterbegin", `<div id="empty">这份 PDF 没有可取出的英文文字（可能是扫描图片档，需要 OCR）。</div>`); return; }
   total = jobs.length; prog();
-  for (let i = 0; i < jobs.length; i += 12) {
-    const b = jobs.slice(i, i + 12);
+  for (let i = 0; i < jobs.length; i += BATCH_SIZE) {
+    const b = jobs.slice(i, i + BATCH_SIZE);
     try {
       const out = await FTBi.translate(b.map((j) => j.text), { context: `PDF 文件：${title}` });
       b.forEach((j, k) => { j.zh.textContent = out[k] || ""; j.zh.classList.remove("wait"); });
     } catch (e) {
+      console.warn("[ft:pdf] translate batch failed", e);
       b.forEach((j) => { j.zh.textContent = "翻译失败：" + e.message; j.zh.classList.add("err"); });
       failed += b.length;
     }

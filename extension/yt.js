@@ -80,13 +80,13 @@
     if (key === st.key) return;
     if (tlang || !/^en/i.test(lang)) { reset(v); st.key = key; return; } // 非英文轨：显示原生字幕
     let toks = [];
-    try { toks = body.trim().startsWith("{") ? tokensJson3(JSON.parse(body)) : tokensXml(body); } catch (err) { console.warn("[FT] 字幕解析失败", err); return; }
+    try { toks = body.trim().startsWith("{") ? tokensJson3(JSON.parse(body)) : tokensXml(body); } catch (err) { console.warn("[ft:yt] 字幕解析失败", err); return; }
     if (!toks.length) return;
     reset(v);
     st.key = key; st.lang = lang;
     st.sents = sentences(toks);
     st.zh = new Array(st.sents.length).fill(null);
-    console.log(`[FT] 字幕 ${lang}：${toks.length} 词 → ${st.sents.length} 句`);
+    console.log(`[ft:yt] 字幕 ${lang}：${toks.length} 词 → ${st.sents.length} 句`);
     translateAll(key);
   });
   window.postMessage({ __ftTTReplay: true }, location.origin);
@@ -107,7 +107,7 @@
         const out = await FTBi.translate(ids.map((j) => st.sents[j].text), { context: `YouTube 影片字幕，标题：${title}` });
         if (st.key !== key) return;
         ids.forEach((j, k) => (st.zh[j] = out[k] || ""));
-      } catch (e) { console.warn("[FT] 字幕翻译失败", e); showError(e.message); return; }
+      } catch (e) { console.warn("[ft:yt] 字幕翻译失败", e); showError(e.message); return; }
     }
   }
 

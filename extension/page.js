@@ -1,4 +1,4 @@
-// FastTranslate 整页双语对照：每段英文下方插入繁中翻译。再执行一次即关闭。
+// FastTranslate 整页双语对照（日志前缀 [ft:page]）：每段英文下方插入繁中翻译。再执行一次即关闭。
 (() => {
   const S = (self.__ftPage ??= { on: false });
   if (S.on) { S.off(); return; }
@@ -34,6 +34,7 @@
     return out;
   }
 
+  const BATCH_SIZE = 12; // 每次送翻译的段落数
   const queue = new Set();
   let timer = 0;
   const io = new IntersectionObserver((ents) => {
@@ -43,8 +44,8 @@
 
   async function flush() {
     const els = [...queue]; queue.clear();
-    for (let i = 0; i < els.length; i += 12) {
-      const batch = els.slice(i, i + 12).filter((el) => el.isConnected && !el.dataset.ftbi);
+    for (let i = 0; i < els.length; i += BATCH_SIZE) {
+      const batch = els.slice(i, i + BATCH_SIZE).filter((el) => el.isConnected && !el.dataset.ftbi);
       if (!batch.length) continue;
       const texts = batch.map((el) => el.innerText.replace(/\s+/g, " ").trim());
       const spans = batch.map((el) => {
@@ -58,6 +59,7 @@
         if (!S.on) return;
         spans.forEach((s, k) => { if (out[k]) { s.textContent = out[k]; s.classList.remove("ft-wait"); } else s.remove(); });
       } catch (e) {
+        console.warn("[ft:page] translate failed", e);
         spans.forEach((s) => s.remove());
         batch.forEach((el) => delete el.dataset.ftbi);
         toast("翻译失败：" + e.message);
