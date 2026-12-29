@@ -142,7 +142,11 @@ function playEntry(entry) {
       while (idx < entry.chunks.length) schedule(entry.chunks[idx++]);
       if (!started && idx > 0) { started = true; resolve({ ok: true }); }
       if (entry.error && !started) { entry.listeners.delete(pump); resolve({ ok: false, error: entry.error }); }
-      if (entry.done) entry.listeners.delete(pump);
+      if (entry.done) {
+        entry.listeners.delete(pump);
+        // 完成却没有任何音频：不能让 promise 永远悬着
+        if (!started) resolve({ ok: false, error: entry.error || "Realtime 没有返回音频" });
+      }
     };
     entry.listeners.add(pump);
     pump();
@@ -168,16 +172,24 @@ async function startRec() {
   const mic = devs.find(isBuiltIn);
   if (!mic) throw Object.assign(new Error("找不到 MacBook 内建麦克风"), { name: "BuiltInMissing" });
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: mic.deviceId } } });
-  const c = new AudioContext({ sampleRate: REC_RATE });
-  const src = c.createMediaStreamSource(stream);
-  const proc = c.createScriptProcessor(4096, 1, 1);
-  const bufs = [];
-  proc.onaudioprocess = (e) => bufs.push(new Float32Array(e.inputBuffer.getChannelData(0)));
-  src.connect(proc);
-  proc.connect(c.destination);
-  // offscreen 没有用户手势，AudioContext 可能处于 suspended，onaudioprocess 就不会触发
-  if (c.state !== "running") await c.resume().catch(() => {});
-  rec = { rate: c.sampleRate, stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
+  let c;
+  try {
+    c = new AudioContext({ sampleRate: REC_RATE });
+    const src = c.createMediaStreamSource(stream);
+    const proc = c.createScriptProcessor(4096, 1, 1);
+    const bufs = [];
+    proc.onaudioprocess = (e) => bufs.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc);
+    proc.connect(c.destination);
+    // offscreen 没有用户手势，AudioContext 可能处于 suspended，onaudioprocess 就不会触发
+    if (c.state !== "running") await c.resume().catch(() => {});
+    rec = { rate: c.sampleRate, stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
+  } catch (e) {
+    // 不要让麦克风一直开着
+    stream.getTracks().forEach((t) => t.stop());
+    c?.close().catch(() => {});
+    throw e;
+  }
 }
 
 function wavB64(f32, rate) {
