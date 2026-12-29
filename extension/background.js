@@ -388,12 +388,11 @@ async function getEphemeralKey(s) {
   return j.value;
 }
 async function realtimeMsg(type, text, rate, s) {
-  await ensureOffscreen();
-  const base = { target: "offscreen", type, text, rate, model: s.openaiTtsModel, voice: s.openaiVoice,
+  const base = { type, text, rate, model: s.openaiTtsModel, voice: s.openaiVoice,
     key: `rt|${s.openaiTtsModel}|${s.openaiVoice}|${rate}|${text}` };
-  let r = await chrome.runtime.sendMessage(base);          // 先试缓存（不需要 key）
-  if (r?.needKey) r = await chrome.runtime.sendMessage({ ...base, ek: await getEphemeralKey(s) });
-  if (r && !r.ok) throw new Error(r.error || "Realtime 失败");
+  let r = await toOffscreen(base);          // 先试缓存（不需要 key）
+  if (r?.needKey) r = await toOffscreen({ ...base, ek: await getEphemeralKey(s) });
+  if (!r?.ok) throw new Error(r?.error || "Realtime：offscreen 没有回应");
   return r;
 }
 
@@ -413,8 +412,8 @@ async function speak(text, rate) {
   } else if (engine !== "system") {
     try {
       const b64 = await synth(text, rate, s);
-      await ensureOffscreen();
-      await chrome.runtime.sendMessage({ target: "offscreen", type: "play", b64 });
+      const r = await toOffscreen({ type: "play", b64 });
+      if (!r?.ok) throw new Error(r?.error || "offscreen 播放没有回应");
       return { engine };
     } catch (e) {
       warn = String(e.message || e);
@@ -544,8 +543,7 @@ chrome.runtime.onConnect.addListener((port) => {
     } else if (msg.type === "rec-stop-silent") {
       chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }).catch(() => {});
     } else if (msg.type === "rec-play") {
-      await ensureOffscreen();
-      chrome.runtime.sendMessage({ target: "offscreen", type: "rec-play" });
+      toOffscreen({ type: "rec-play" }).catch((e) => console.warn("[ft:bg] rec-play failed", e));
     } else if (msg.type === "speak") {
       try { post({ type: "speaking", ...(await speak(msg.text, msg.rate || 1)) }); }
       catch (e) { post({ type: "error", message: String(e.message || e) }); }
