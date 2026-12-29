@@ -1,9 +1,9 @@
 // FastTranslate background service worker
 // 负责：快捷键 / 右键选单、调用大模型（streaming）、TTS、缓存、经 offscreen 播放与录音、跟读评分、每日备份
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
-importScripts("lib/util.js", "lib/settings.js", "lib/store.js", "lib/backup.js");
+importScripts("lib/util.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js");
 
-const { LRU, bytesToBase64, splitLines, parseJsonLine, extractJsonObject } = FTUtil;
+const { LRU, bytesToBase64, extractJsonObject } = FTUtil;
 const LOG = "[ft:bg]";
 const errText = (e) => String(e?.message || e);
 
@@ -41,7 +41,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     case "backup-now": return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
     case "backup-restore": return replyWith(FTBackup.restore(msg.data), reply, () => ({}));
     case "bi-translate": return replyWith(biTranslate(msg.texts, msg.context), reply, (out) => ({ out }));
-    case "ft-warm": ensureOffscreen().catch((e) => console.warn(LOG, "warm offscreen failed", e)); return;
+    case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
+    case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
+    case "ft-warm": warmUp(); return;
   }
 });
 
@@ -133,24 +135,6 @@ async function openaiChat(s, body, signal) {
   return res;
 }
 
-// 读取 Server-Sent Events，逐个产出 data: 后的 JSON
-async function* readSSE(res) {
-  const dec = new TextDecoder();
-  async function* text() {
-    const reader = res.body.getReader();
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      yield dec.decode(value, { stream: true });
-    }
-  }
-  for await (const raw of splitLines(text())) {
-    const line = raw.trim();
-    if (!line.startsWith("data:") || line === "data: [DONE]") continue;
-    try { yield JSON.parse(line.slice(5)); } catch { /* 不完整或非 JSON：略过 */ }
-  }
-}
-
 // =====================================================================
 // 双语对照：大模型批次翻译（输入字串阵列，输出同长度阵列）
 // =====================================================================
@@ -188,74 +172,186 @@ async function biTranslate(texts, context = "") {
 }
 
 // =====================================================================
-// 划词卡片：大模型分析（翻译、IPA、连音、生词、片语），JSON Lines 串流
+// 划词卡片：分区块并行（tr 翻译 / ipa 本地词典 / link 连音 / vocab 生词）
+//   每个区块是独立的请求，完成一个就整块送给卡片（不逐字显示）
+//   引擎由设定决定（trEngine / linkEngine / senseEngine）；失败则该区块退回本地结果
+//   预取：小圆点出现时 content 送 ft-prefetch，结果放进 inflight，点击时直接接手
 // =====================================================================
-const enrichCache = new LRU(200);   // provider|model|text -> events[]
-const audioCache = new LRU(100);    // engine|voice|rate|text -> Promise<base64>
+const { TR_SYSTEM, LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM, linkPrompt, mergeLinking, vocabFromLocal, needsPick, pickPrompt, glossPrompt, applyPicks, parseLinking, cleanTranslation } = FTEnrich;
+const sectionCache = new LRU(600);   // section|engine|text -> data
+const inflight = new Map();          // text -> { ctrl, s, local, claimed, sections: {name: Promise} }
+const LOCAL_SERVER = "http://127.0.0.1:5317";
+const LOCAL_MODELS = { "local-1.8b": "HY-MT1.5-1.8B-Q8_0.gguf", "local-7b": "Hunyuan-MT-7B.Q4_K_M.gguf" };
+const LOCAL_SERVER_DOWN = "請先啟動課堂逐字稿 App（npm start）";
+const isOfflineError = (e) => !navigator.onLine || /Failed to fetch|NetworkError/i.test(errText(e));
 
-const SYSTEM_PROMPT = `你是英语学习助手。使用者以繁体中文（台湾用语）为母语，英语程度：{LEVEL}。
-针对使用者给的英文段落，只输出 JSON Lines（每行一个 JSON 对象，不要 markdown、不要其他文字），严格按以下顺序：
-1. {"type":"translation","text":"<自然流畅的繁体中文翻译>"}
-2. {"type":"ipa","standard":"<逐词美式 IPA，词与词之间空格>","linked":"<北美母语者自然语速下的连读 IPA，用 ‿ 标出连读处>"}
-3. 每个连音现象一行：{"type":"linking","span":"<原文中的片段，必须与原文完全相同>","ipa":"<该片段连读后的 IPA>","rule":"<现象名称：连读/闪音/腭化/省音/弱读/滑音/同辅音合并/缩读>","note":"<一句繁体中文说明>"}
-4. 对此程度可能不认识的单词（含学术词、低频词），每个一行：{"type":"word","word":"<原文形式>","lemma":"<原形>","ipa":"<美式 IPA>","pos":"<词性缩写>","meaning":"<繁中简要释义>","context":"<在本段中的意思，繁中>","example":"<一个新的英文例句>","example_zh":"<例句繁中翻译>"}
-5. 对此程度可能不懂的片语/惯用语，每个一行：{"type":"phrase","text":"<片语>","meaning":"<繁中释义>"}
-没有生词或片语就省略该类。IPA 用美式发音（rhotic、闪音 ɾ）。`;
-const systemPromptFor = (s) => SYSTEM_PROMPT.replace("{LEVEL}", s.level);
+// 同时进行的模型请求上限（预取 + 点击共用；超过就排队，被中止的排队请求直接放弃）
+const MAX_CONCURRENT_LLM = 10;
+let llmActive = 0;
+const llmQueue = [];
+async function withLlmSlot(signal, fn) {
+  if (llmActive >= MAX_CONCURRENT_LLM) {
+    await new Promise((resolve, reject) => {
+      llmQueue.push(resolve);
+      signal?.addEventListener("abort", () => { const i = llmQueue.indexOf(resolve); if (i >= 0) llmQueue.splice(i, 1); reject(new DOMException("aborted", "AbortError")); });
+    });
+  }
+  llmActive++;
+  try { return await fn(); }
+  finally { llmActive--; llmQueue.shift()?.(); }
+}
 
-// 每个 provider 是 async generator：产出模型输出的文字片段
-const providers = {
-  async *claude(text, s, signal) {
+// 一次非串流的大模型呼叫（区块要整块显示，串流没有好处）；回传文字
+const llmText = (s, system, user, opts = {}) => withLlmSlot(opts.signal, () => llmTextNow(s, system, user, opts));
+async function llmTextNow(s, system, user, { json = false, maxTokens = 1024, signal } = {}) {
+  if (s.provider === "claude") {
     if (!s.anthropicKey) throw new Error("尚未设定 Anthropic API Key（点扩展图标打开设定）");
-    const res = await claudeFetch(s, {
-      model: s.claudeModel,
-      max_tokens: 4096,
-      stream: true,
-      // 速度优先：关闭思考、低 effort（Haiku 5.5 允许）
-      thinking: { type: "disabled" },
-      output_config: { effort: "low" },
-      system: [{ type: "text", text: systemPromptFor(s), cache_control: { type: "ephemeral" } }],
-      messages: [{ role: "user", content: text }],
-    }, signal);
+    const res = await claudeFetch(s, { model: s.claudeModel, max_tokens: maxTokens, thinking: { type: "disabled" }, output_config: { effort: "low" },
+      system, messages: [{ role: "user", content: user }] }, signal);
     if (!res.ok) throw await httpError("Claude API", res);
-    for await (const ev of readSSE(res)) {
-      if (ev.type === "content_block_delta" && ev.delta?.type === "text_delta") yield ev.delta.text;
-      else if (ev.type === "error") throw new Error(ev.error?.message || "Claude stream error");
-    }
+    return (await res.json()).content?.map((c) => c.text || "").join("") || "";
+  }
+  if (!s.openaiKey) throw new Error("尚未设定 OpenAI API Key（点扩展图标打开设定）");
+  const res = await openaiChat(s, { model: s.openaiModel, max_completion_tokens: maxTokens, ...(json ? { response_format: { type: "json_object" } } : {}),
+    messages: [{ role: "system", content: system }, { role: "user", content: user }] }, signal);
+  return (await res.json()).choices?.[0]?.message?.content || "";
+}
+const llmJson = async (s, system, user, opts) => extractJsonObject(await llmText(s, system, user, { ...opts, json: true }));
+
+const localServerTranslate = (text, model, signal) => withLlmSlot(signal, () => localServerTranslateNow(text, model, signal));
+async function localServerTranslateNow(text, model, signal) {
+  let res;
+  try {
+    res = await fetch(`${LOCAL_SERVER}/api/ext/translate`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model }) });
+  } catch (e) { if (signal?.aborted) throw e; throw new Error(LOCAL_SERVER_DOWN); }
+  if (res.status === 404) throw new Error(LOCAL_SERVER_DOWN + "（版本太旧：请更新并重新启动）");
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error("本地模型：" + (j.error || res.status));
+  return j.text;
+}
+
+const llmLabel = (s) => (s.provider === "claude" ? s.claudeModel : s.openaiModel);
+// 每个区块用哪个引擎（也是缓存键的一部分）
+function engineOf(section, s) {
+  if (section === "tr") return s.trEngine === "llm" ? llmLabel(s) : s.trEngine;
+  if (section === "link") return s.linkEngine === "llm" ? llmLabel(s) : "rules";
+  if (section === "vocab") return s.senseEngine === "dict" ? "dict" : `${s.senseEngine}:${llmLabel(s)}`;
+  return "dict";
+}
+
+// 本地分析（离线词典 + 连音规则），通常 < 20 ms
+const analyzeLocal = (text, s) => toOffscreen({ type: "analyze", text, threshold: +s.vocabThreshold || 8000 });
+
+// 各区块的执行函数：({text, s, local, signal}) → data；local 是 Promise<本地分析>
+const sectionRunners = {
+  async tr({ text, s, signal }) {
+    if (LOCAL_MODELS[s.trEngine]) return { text: await localServerTranslate(text, LOCAL_MODELS[s.trEngine], signal) };
+    // max_tokens 依长度设上限（中文约 2–3 token/英文词），避免偶发的冗长输出拉高 P90
+    const maxTokens = Math.min(1024, 40 + text.split(/\s+/).length * 4);
+    return { text: cleanTranslation(await llmText(s, TR_SYSTEM, text, { signal, maxTokens })) };
   },
-  async *openai(text, s, signal) {
-    if (!s.openaiKey) throw new Error("尚未设定 OpenAI API Key（点扩展图标打开设定）");
-    const res = await openaiChat(s, {
-      model: s.openaiModel,
-      stream: true,
-      messages: [
-        { role: "system", content: systemPromptFor(s) },
-        { role: "user", content: text },
-      ],
-    }, signal);
-    for await (const ev of readSSE(res)) {
-      const t = ev.choices?.[0]?.delta?.content;
-      if (t) yield t;
+  // 标准音标：本地词典（CMUdict）；只有查不到的词才请大模型补这几个词
+  async ipa({ s, local, signal }) {
+    const d = await local;
+    const ipa = { standard: d.ipa.standard, linked: d.ipa.linked };
+    const hasKey = s.provider === "claude" ? s.anthropicKey : s.openaiKey;
+    if (!d.oov?.length || !hasKey) return ipa;
+    try {
+      const map = await llmJson(s, FTEnrich.OOV_SYSTEM, d.oov.join(", "), { maxTokens: 120, signal });
+      return { standard: FTEnrich.fillOovIpa(ipa.standard, map), linked: FTEnrich.fillOovIpa(ipa.linked, map), oovFilled: d.oov };
+    } catch (e) { if (signal.aborted) throw e; console.warn(LOG, "oov ipa failed", errText(e)); return ipa; }
+  },
+  // 规则优先：本地规则先找出连音，大模型只补充/修正规则漏掉或错的
+  async link({ text, s, local, signal }) {
+    const rules = (await local).linking;
+    if (s.linkEngine !== "llm") return { items: rules };
+    const llm = parseLinking(await llmJson(s, LINK_SYSTEM, linkPrompt(text, rules), { maxTokens: 500, signal }), text);
+    return { items: mergeLinking(rules, llm) };
+  },
+  async vocab({ text, s, local, signal }) {
+    const words = vocabFromLocal((await local).words);
+    if (s.senseEngine === "dict" || !words.length) return { words };
+    if (s.senseEngine === "llm") {
+      const glosses = await llmJson(s, GLOSS_SYSTEM, glossPrompt(text, words), { maxTokens: 200, signal });
+      return { words: applyPicks(words.map((w) => ({ ...w, senses: [] })), glosses) };
     }
+    const ambiguous = words.filter(needsPick);
+    if (!ambiguous.length) return { words };
+    const picked = applyPicks(ambiguous, await llmJson(s, PICK_SYSTEM, pickPrompt(text, ambiguous), { maxTokens: 100, signal }));
+    return { words: words.map((w) => picked[ambiguous.indexOf(w)] || w) };
   },
 };
 
-// 把文字片段流切成 JSON Lines 事件
-async function* toEvents(chunks) {
-  for await (const line of splitLines(chunks)) {
-    const ev = parseJsonLine(line);
-    if (ev) yield ev;
-  }
+// 一个区块：缓存 → 执行；记录耗时
+async function runSection(name, ctx) {
+  const engine = engineOf(name, ctx.s);
+  const ckey = `${name}|${engine}|${ctx.text}`;
+  const hit = sectionCache.get(ckey) || (await FTStore.get("enrich", ckey))?.data;
+  if (hit) { sectionCache.set(ckey, hit); return { data: hit, cached: true }; }
+  const t0 = performance.now();
+  const data = await sectionRunners[name](ctx);
+  console.log(LOG, `enrich ${name} (${engine}) ${Math.round(performance.now() - t0)} ms, ${ctx.text.length} chars`);
+  sectionCache.set(ckey, data);
+  if (name !== "ipa") FTStore.put("enrich", ckey, { data, ts: Date.now() });
+  return { data, cached: false };
 }
 
-const enrichCacheKey = (s, text) => `${s.provider}|${s.provider === "openai" ? s.openaiModel : s.claudeModel}|${text}`;
-const isOfflineError = (e) => !navigator.onLine || /Failed to fetch|NetworkError/i.test(errText(e));
+// 开始（或接手已在进行的）某段文字的所有区块请求
+async function startEnrich(text) {
+  const existing = inflight.get(text);
+  if (existing) return existing;
+  const s = await getSettings();
+  const ctrl = new AbortController();
+  const local = analyzeLocal(text, s);
+  local.catch((e) => console.warn(LOG, "local analyze failed", e));
+  const job = { ctrl, s, local, claimed: false, sections: {} };
+  const ctx = { text, s, local, signal: ctrl.signal };
+  for (const name of FTEnrich.SECTIONS) job.sections[name] = runSection(name, ctx);
+  inflight.set(text, job);
+  Promise.allSettled(Object.values(job.sections)).then(() => { if (inflight.get(text) === job) inflight.delete(text); });
+  return job;
+}
 
-// 本地分析（离线词典 + 连音规则），通常 < 20 ms；只当 AI 失败时的后备
-function runLocalAnalysis(text, s, post) {
-  toOffscreen({ type: "analyze", text, threshold: +s.vocabThreshold || 8000 })
-    .then((data) => data && post({ type: "local", data }))
-    .catch((e) => console.warn(LOG, "local analyze failed", e));
+// 选取文字时（点击前）预热：offscreen 词典载入内存 + 与大模型供应商先建好 HTTPS 连线（TLS 握手约 100–300 ms）
+// 预热连线只送不带 key 的 HEAD 请求（回 401，不计费）；30 秒内不重复
+let lastConnWarm = 0;
+const PROVIDER_ORIGINS = { openai: "https://api.openai.com/v1/models", claude: "https://api.anthropic.com/v1/models" };
+async function warmUp() {
+  ensureOffscreen().catch((e) => console.warn(LOG, "warm offscreen failed", e));
+  if (Date.now() - lastConnWarm < 30000) return;
+  lastConnWarm = Date.now();
+  const s = await getSettings();
+  const usesLlm = s.trEngine === "llm" || s.linkEngine === "llm" || s.senseEngine !== "dict";
+  if (usesLlm) fetch(PROVIDER_ORIGINS[s.provider], { method: "HEAD" }).catch(() => {});
+}
+ensureOffscreen().catch(() => {}); // service worker 一启动就载入词典
+
+// 本地翻译模型保持就绪：service worker 启动、设定改变时请 App 预先载入
+async function warmLocalModel() {
+  const s = await getSettings();
+  const model = LOCAL_MODELS[s.trEngine];
+  if (!model) return;
+  fetch(`${LOCAL_SERVER}/api/ext/translate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model, warm: true }) })
+    .then((r) => console.log(LOG, "local model warm", model, r.status))
+    .catch(() => console.warn(LOG, "local model warm failed:", LOCAL_SERVER_DOWN));
+}
+warmLocalModel();
+chrome.storage.onChanged.addListener((c) => { if (c.trEngine) warmLocalModel(); });
+
+async function handlePrefetch(text) {
+  const s = await getSettings();
+  if (!s.prefetchEnrich) return;
+  console.log(LOG, "prefetch", text.length, "chars");
+  prefetchAudio(text, s);
+  await startEnrich(text);
+}
+// 选取改变：没被卡片接手的预取就中止
+function cancelPrefetch(text) {
+  const job = inflight.get(text);
+  if (!job || job.claimed) return;
+  job.ctrl.abort();
+  inflight.delete(text);
+  console.log(LOG, "prefetch cancelled");
 }
 
 function prefetchAudio(text, s) {
@@ -264,33 +360,26 @@ function prefetchAudio(text, s) {
   else if (pickTts(s) !== "system") synth(text, 1, s).catch((e) => console.warn(LOG, "tts prefetch failed", errText(e)));
 }
 
+// 卡片打开：每个区块完成就送 {type:"section"}；失败则送 failed（卡片改用本地后备）
 async function handleEnrich(text, post, signal) {
-  const s = await getSettings();
-  runLocalAnalysis(text, s, post);
-  prefetchAudio(text, s);
-
-  const ckey = enrichCacheKey(s, text);
-  const cached = enrichCache.get(ckey) || (await FTStore.get("enrich", ckey))?.events;
-  if (cached) {
-    enrichCache.set(ckey, cached);
-    cached.forEach((ev) => post({ type: "event", ev }));
-    post({ type: "done", cached: true });
-    return;
-  }
-  const events = [];
-  try {
-    for await (const ev of toEvents(providers[s.provider](text, s, signal))) {
-      events.push(ev);
-      post({ type: "event", ev });
+  const job = await startEnrich(text);
+  job.claimed = true;
+  signal.addEventListener("abort", () => job.ctrl.abort()); // 卡片关闭：中止未完成的请求
+  prefetchAudio(text, job.s);
+  const t0 = performance.now();
+  const localData = await job.local.catch(() => null);
+  if (localData) post({ type: "local", data: localData });
+  await Promise.all(Object.entries(job.sections).map(async ([name, promise]) => {
+    try {
+      const { data, cached } = await promise;
+      post({ type: "section", name, data, cached });
+    } catch (e) {
+      if (signal.aborted) return;
+      console.warn(LOG, `enrich ${name} failed`, errText(e));
+      post({ type: "section", name, failed: true, offline: isOfflineError(e), message: errText(e) });
     }
-    enrichCache.set(ckey, events);
-    FTStore.put("enrich", ckey, { events, ts: Date.now() });
-    post({ type: "done" });
-  } catch (e) {
-    if (signal.aborted) return; // 卡片已关闭
-    console.warn(LOG, "enrich failed", s.provider, e);
-    post(isOfflineError(e) ? { type: "offline" } : { type: "error", message: errText(e) });
-  }
+  }));
+  if (!signal.aborted) console.log(LOG, `enrich all sections done ${Math.round(performance.now() - t0)} ms after click`);
 }
 
 // =====================================================================

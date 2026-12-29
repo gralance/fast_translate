@@ -1,6 +1,6 @@
 // Offscreen（日志前缀 [ft:offscreen]）：本地词典/连音引擎常驻、音频播放（MP3 / Realtime PCM 串流）、持久音频缓存、跟读录音
 const DICT_URL = chrome.runtime.getURL("data/dict.json");
-const dictReady = FTPhon.load(DICT_URL); // 一启动就载入词典，常驻内存
+const dictReady = FTPhon.load(DICT_URL, chrome.runtime.getURL("data/cmu-extra.json")); // 一启动就载入词典，常驻内存
 
 let mp3 = null;
 let ctx = null;

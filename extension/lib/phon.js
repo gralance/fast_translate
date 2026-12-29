@@ -55,10 +55,38 @@
 
   const norm = (w) => w.toLowerCase().replace(/’/g, "'");
   const lemmaOf = (w) => (D.w[w] ? w : D.f[w] || w);
-  function pronOf(w) {
-    if (D.p[w]) return D.p[w];
-    if (w.endsWith("'s") && D.p[w.slice(0, -2)]) return D.p[w.slice(0, -2)] + " Z";
+  // 词典没有的变化形：依英语规则由原形推出（-s/-es/'s、-ed、-ing）
+  const SIBILANT = new Set(["S", "Z", "SH", "ZH", "CH", "JH"]);
+  const VOICELESS = new Set(["P", "T", "K", "F", "TH"]);
+  const lastPhone = (arpa) => arpa.split(" ").pop().replace(/\d/, "");
+  const baseOf = (w) => D.p[w] || null;
+  function plural(base) {
+    const L = lastPhone(base);
+    return base + (SIBILANT.has(L) ? " IH0 Z" : VOICELESS.has(L) ? " S" : " Z");
+  }
+  function past(base) {
+    const L = lastPhone(base);
+    return base + (L === "T" || L === "D" ? " IH0 D" : VOICELESS.has(L) || ["S", "SH", "CH"].includes(L) ? " T" : " D");
+  }
+  // 候选原形：walked → walk / bake(d) / stop(ped) / stud(ied → y)
+  function stems(w, suffix) {
+    const st = w.slice(0, -suffix.length);
+    const out = [st, st + "e"];
+    if (/([b-df-hj-np-tv-z])\1$/.test(st)) out.push(st.slice(0, -1));
+    if (suffix !== "ing" && st.endsWith("i")) out.push(st.slice(0, -1) + "y");
+    return out;
+  }
+  function inflected(w) {
+    if (/'s$/.test(w)) { const b = pronOf(w.slice(0, -2)); return b && plural(b); }
+    if (/s'$/.test(w)) return pronOf(w.slice(0, -1));
+    for (const [suffix, make] of [["ing", (b) => b + " IH0 NG"], ["ed", past], ["es", plural], ["s", plural]]) {
+      if (!w.endsWith(suffix) || w.length <= suffix.length + 1) continue;
+      for (const st of stems(w, suffix)) { const b = baseOf(st); if (b) return make(b); }
+    }
     return null;
+  }
+  function pronOf(w) {
+    return D.p[w] || inflected(w);
   }
 
   function lookup(word) {
@@ -194,18 +222,28 @@
     }
     // 弱读排在后面，最多 12 条
     linking.sort((x, y) => (x.rule === "弱读") - (y.rule === "弱读"));
+    const oov = [...new Set(phrases.flat().map((t) => norm(t.orig)).filter((w) => !pronOf(w) && !pronOf(lemmaOf(w))))];
     return {
       ipa: { type: "ipa", standard: stdParts.join(" | "), linked: linkParts.join(" | "), local: true },
+      oov, // 词典查不到发音的词（ipa 里以原文显示），由 background 请大模型补
+
       linking: linking.slice(0, 12),
       words,
     };
   }
 
+  // ARPAbet → 美式 IPA（含重音符号）；单元测试与基准用
+  const arpaToIpa = (arpa) => wordIPA(parse(arpa));
+
   g.FTPhon = {
-    async load(url) {
+    // url：dict.json（ECDICT + CMU）；extraUrl：cmu-extra.json（完整 CMUdict 中其余单词的发音）
+    async load(url, extraUrl) {
       if (D) return;
-      D = await (await fetch(url)).json();
+      const [d, extra] = await Promise.all([fetch(url).then((r) => r.json()), extraUrl ? fetch(extraUrl).then((r) => r.json()) : {}]);
+      d.p = Object.assign(extra, d.p);
+      D = d;
     },
+    arpaToIpa,
     get ready() { return !!D; },
     analyze,
     lookup: (w) => (D ? lookup(w) : null),

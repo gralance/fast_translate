@@ -44,6 +44,8 @@
   .tag.local{background:#eee;color:#666}
   .w{margin:6px 0} .w b{font-size:15px} .spk{cursor:pointer;margin-left:4px}
   .err{color:#cf222e;font-size:13px}
+  .ph{color:#6e7781;font-size:12px;min-height:1.5em}
+  details.senses{font-size:12px;color:#6e7781} details.senses summary{cursor:pointer}
   .src .wd{cursor:pointer;border-radius:3px}.src .wd:hover{background:rgba(9,105,218,.15)}
   .score{background:#f6f8fa;border-radius:8px;padding:8px 10px;margin-top:6px}
   .big{font-size:28px;font-weight:700;margin-right:10px}
@@ -64,11 +66,30 @@
     root.querySelector(".card").addEventListener("mousedown", (e) => e.stopPropagation());
     const dot = root.querySelector(".dot");
     dot.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); }); // 保留选取
-    dot.addEventListener("click", () => { dot.hidden = true; trigger(); });
+    dot.addEventListener("click", () => { dot.hidden = true; prefetchText = null; trigger(); }); // 预取由卡片接手，不取消
   }
 
   // ---------- 选取后出现小圆点，点一下打开卡片 ----------
-  const hideDot = () => { if (root) root.querySelector(".dot").hidden = true; };
+  // 预取：小圆点出现、选取 ≥2 个词且 300 ms 内没变 → 请 background 先开始分析；选取改变就取消
+  const PREFETCH_DELAY_MS = 300;
+  let prefetchText = null, prefetchTimer = 0;
+  const normalizeSelection = (t) => String(t || "").replace(/\s+/g, " ").trim();
+  const sendBg = (msg) => { try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch { /* 扩展已重新载入 */ } };
+  function cancelPrefetch() {
+    clearTimeout(prefetchTimer);
+    if (prefetchText) sendBg({ type: "ft-prefetch-cancel", text: prefetchText });
+    prefetchText = null;
+  }
+  function schedulePrefetch(text) {
+    cancelPrefetch();
+    if (text.split(" ").length < 2) return;
+    prefetchTimer = setTimeout(() => {
+      if (normalizeSelection(getSelection()?.toString()) !== text) return;
+      prefetchText = text;
+      sendBg({ type: "ft-prefetch", text });
+    }, PREFETCH_DELAY_MS);
+  }
+  const hideDot = () => { cancelPrefetch(); if (root) root.querySelector(".dot").hidden = true; };
   document.addEventListener("mouseup", (e) => {
     if (host && e.composedPath().includes(host)) return;
     setTimeout(() => {
@@ -83,6 +104,7 @@
       dot.style.left = Math.min(r.right + 4, innerWidth - 20) + "px";
       dot.style.top = Math.max(4, r.top - 12) + "px";
       dot.hidden = false;
+      schedulePrefetch(normalizeSelection(text));
     }, 10);
   }, true);
   document.addEventListener("mousedown", (e) => { if (!host || !e.composedPath().includes(host)) hideDot(); }, true);
@@ -153,41 +175,45 @@
       </div>`;
   }
 
+  const placeholder = (label) => `<div class="ph"><span class="spin"></span> ${label}…</div>`;
+  const isLoading = (c, name) => c.sec[name] === "loading";
+
   function linkingSectionHtml(c) {
-    const tag = c.linkLocal ? '<span class="tag local">本地规则</span>' : c.linking.length ? '<span class="tag">AI 校正</span>' : "";
-    return `<div class="sec"><div class="h">原文 · 连音 ${tag}</div>
-        <div class="src">${sourceHtml(c)}</div>
-        ${c.ipa ? `<div class="ipa muted" style="margin-top:4px">标准：/${esc(c.ipa.standard)}/</div>
-                   <div class="ipa">连读：/${esc(c.ipa.linked)}/</div>` : ""}
-        ${c.linking.map((l, i) => `<div class="lk" data-i="${i}">${NUM[i] || i + 1}
+    const tag = c.sec.link !== "done" || !c.linking.length ? "" : c.linking.some((l) => l.ai) ? '<span class="tag">规则＋AI</span>' : '<span class="tag local">本地规则</span>';
+    const ipa = isLoading(c, "ipa") ? placeholder("音标")
+      : c.ipa ? `<div class="ipa muted" style="margin-top:4px">标准：/${esc(c.ipa.standard)}/</div><div class="ipa">连读：/${esc(c.ipa.linked)}/</div>` : "";
+    const items = isLoading(c, "link") ? placeholder("连音分析")
+      : c.linking.map((l, i) => `<div class="lk" data-i="${i}">${NUM[i] || i + 1}
             <b>${esc(l.span)}</b> → <span class="ipa">/${esc(l.ipa)}/</span> <span class="tag">${esc(l.rule)}</span>
-            <span class="muted">${esc(l.note)}</span> <span class="spk">🔊</span></div>`).join("")}
+            <span class="muted">${esc(l.note)}</span> <span class="spk">🔊</span></div>`).join("");
+    return `<div class="sec"><div class="h">原文 · 连音 ${tag}</div>
+        <div class="src">${sourceHtml(c)}</div>${ipa}${items}</div>`;
+  }
+
+  function wordHtml(w, i) {
+    const others = (w.senses || []).filter((_, k) => k !== w.pick);
+    return `<div class="w"><b>${esc(w.lemma || w.word)}</b>
+        <span class="ipa">/${esc(w.ipa)}/</span><span class="spk" data-w="${i}">🔊</span>
+        <span class="muted">${esc(w.pos)}</span> ${esc(w.meaning)}
+        ${others.length ? `<details class="senses"><summary>其他义项（${others.length}）</summary>${others.map(esc).join("<br>")}</details>` : ""}
       </div>`;
   }
 
   function vocabSectionHtml(c) {
-    if (!c.words.length && !c.phrases.length) return "";
-    return `<div class="sec"><div class="h">生词</div>
-        ${c.words.map((w, i) => `<div class="w"><b>${esc(w.lemma || w.word)}</b>
-            <span class="ipa">/${esc(w.ipa)}/</span><span class="spk" data-w="${i}">🔊</span>
-            <span class="muted">${esc(w.pos)}</span> ${esc(w.meaning)}
-            ${w.context ? `<div class="muted">语境：${esc(w.context)}</div>` : ""}
-            ${w.example ? `<div>例：${esc(w.example)} <span class="spk" data-say="${esc(w.example)}">🔊</span></div><div class="muted">${esc(w.example_zh)}</div>` : ""}
-            </div>`).join("")}
-        ${c.phrases.map((p) => `<div class="w"><b>${esc(p.text)}</b> <span class="spk" data-say="${esc(p.text)}">🔊</span> ${esc(p.meaning)}</div>`).join("")}
-      </div>`;
+    if (isLoading(c, "vocab")) return `<div class="sec"><div class="h">生词</div>${placeholder("查词典、依语境挑选释义")}</div>`;
+    if (!c.words.length) return "";
+    return `<div class="sec"><div class="h">生词</div>${c.words.map(wordHtml).join("")}</div>`;
   }
 
   function cardHtml(c) {
     return `
       ${toolbarHtml(c)}
       ${scoreHtml(c)}
-      <div class="tr" style="margin-top:6px">${esc(c.translation) || '<span class="muted">翻译中…</span>'}</div>
+      <div class="tr" style="margin-top:6px;min-height:1.6em">${isLoading(c, "tr") ? placeholder("翻译中") : esc(c.translation)}</div>
       ${c.error ? `<div class="err">${esc(c.error)}</div>` : ""}
-      ${c.offline ? `<div class="muted">⚡ 离线模式：显示本地词典与连音规则的结果</div>` : ""}
+      ${c.offline ? `<div class="muted">⚡ 离线：部分区块改用本地词典与连音规则</div>` : ""}
       ${linkingSectionHtml(c)}
-      ${vocabSectionHtml(c)}
-      ${c.loading ? `<div class="muted" style="margin-top:6px"><span class="spin"></span> AI 分析中（翻译、音标、连音、生词）…</div>` : ""}`;
+      ${vocabSectionHtml(c)}`;
   }
 
   // 原文每个单词包成 <span class="wd">，可单独点读
@@ -255,55 +281,46 @@
     card.style.left = left + "px";
   }
 
-  // 合并 AI 结果与本地结果
-  function mergeWord(c, ev) {
-    const i = c.words.findIndex((w) => (w.lemma || w.word).toLowerCase() === (ev.lemma || ev.word).toLowerCase());
-    if (i >= 0) c.words[i] = { ...c.words[i], ...ev, local: false };
-    else c.words.push(ev);
+  const SECTIONS = ["tr", "ipa", "link", "vocab"];
+
+  // 区块完成：整块套用
+  function applySection(me, name, data) {
+    if (name === "tr") { me.translation = data.text; me.llmTranslated = true; }
+    else if (name === "ipa") me.ipa = data;
+    else if (name === "link") me.linking = data.items || [];
+    else if (name === "vocab") me.words = data.words || [];
+    me.sec[name] = "done";
   }
 
-  function applyLocal(me) {
-    const d = me.localData; if (!d) return;
-    if (!me.ipa) me.ipa = d.ipa;
-    if (!me.linking.length) { me.linking = d.linking; me.linkLocal = true; }
-    for (const w of d.words) if (!me.words.some((x) => x.lemma === w.lemma)) me.words.push(w);
-    if (!me.translation && me.localTranslation) me.translation = me.localTranslation;
-  }
-  function applyAI(me) {
-    for (const ev of me.pending) {
-      if (ev.type === "translation") { me.translation = ev.text; me.llmTranslated = true; }
-      else if (ev.type === "ipa") me.ipa = ev;
-      else if (ev.type === "linking") me.linking.push(ev);
-      else if (ev.type === "word") mergeWord(me, ev);
-      else if (ev.type === "phrase") me.phrases.push(ev);
-    }
-    me.pending = [];
-    if (!me.translation && me.localTranslation) me.translation = me.localTranslation;
+  // 区块失败：改用本地后备（离线词典 / 规则 / Chrome 内建翻译）
+  function applyFallback(me, name) {
+    const d = me.localData;
+    if (name === "tr") me.translation = me.localTranslation || "";
+    else if (name === "ipa") me.ipa = d?.ipa || null;
+    else if (name === "link") me.linking = d?.linking || [];
+    else if (name === "vocab") me.words = (d?.words || []).map((w) => ({ ...w, senses: [], pick: 0 }));
+    me.sec[name] = "fallback";
   }
 
   function newCardState(text) {
-    return { text, rate: 1, translation: "", ipa: null, linking: [], linkLocal: false, words: [], phrases: [],
-      loading: true, status: "", error: "", rec: null, score: null, pending: [], localData: null, localTranslation: "" };
+    return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
+      status: "", error: "", offline: false, rec: null, score: null, localData: null, localTranslation: "" };
   }
+
+  const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
 
   const isRecBusy = (me) => me.rec === "recording" || me.rec === "starting" || me.rec === "scoring";
 
-  // background → 卡片的讯息。不逐步显示：本地结果与 AI 事件都先暂存，AI 全部完成后一次显示；AI 失败或离线才用本地结果
+  // background → 卡片的讯息：每个区块完成时整块显示（不逐字）；失败的区块用本地结果
   function handlePortMessage(me, m, t0) {
     switch (m.type) {
       case "local": me.localData = m.data; return;
-      case "event": me.pending.push(m.ev); return;
-      case "done":
-        applyAI(me);
-        me.loading = false;
-        me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
-        break;
-      case "offline":
-      case "error":
-        if (me.pending.length) applyAI(me); // 已收到的部分仍可用
-        applyLocal(me);
-        me.loading = false;
-        if (m.type === "offline") me.offline = true; else me.error = m.message;
+      case "section":
+        if (m.failed) {
+          applyFallback(me, m.name);
+          if (m.offline) me.offline = true; else if (!me.error) me.error = m.message;
+        } else applySection(me, m.name, m.data);
+        if (allSectionsDone(me)) me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
         break;
       case "speaking":
         me.status = m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
@@ -328,7 +345,10 @@
   // service worker 被回收或崩溃：别让卡片一直转圈
   function handlePortDisconnect(me) {
     port = null;
-    if (me.loading) { applyLocal(me); me.loading = false; me.error = "与扩展背景程序的连线中断，请再试一次。"; }
+    if (!allSectionsDone(me)) {
+      SECTIONS.filter((n) => me.sec[n] === "loading").forEach((n) => applyFallback(me, n));
+      me.error = "与扩展背景程序的连线中断，请再试一次。";
+    }
     if (isRecBusy(me)) { me.rec = "error"; me.recError = "连线中断，请再试一次。"; }
     render();
   }
@@ -338,7 +358,7 @@
     try { port = chrome.runtime.connect({ name: "ft" }); }
     catch (e) { // 扩展已重新载入：旧 content script 无法再连线
       console.warn("[ft:content] connect failed", e);
-      me.loading = false; me.error = "FastTranslate 已更新，请重新整理此页后再试。";
+      SECTIONS.forEach((n) => (me.sec[n] = "fallback")); me.error = "FastTranslate 已更新，请重新整理此页后再试。";
       render();
       return false;
     }
@@ -356,7 +376,7 @@
       if (current !== me) return;
       me.localTranslation = out;
       // AI 已经失败/离线、而本地翻译比较晚才好：补上后备译文
-      if (!me.loading && !me.translation && (me.error || me.offline)) { me.translation = out; render(); }
+      if (me.sec.tr === "fallback" && !me.translation) { me.translation = out; render(); }
     } catch (e) { console.warn("[ft:content] local translate failed", e); }
   }
 
@@ -377,6 +397,6 @@
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) { hideDot(); trigger(); }
+    if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) { prefetchText = null; hideDot(); trigger(); }
   });
 })();

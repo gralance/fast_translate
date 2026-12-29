@@ -44,6 +44,25 @@ button.ghost{background:#fff;color:#0969da} #msg,#tmsg{margin-left:10px;color:#1
 <input id="vocabThreshold" type="number" step="1000" min="1000">
 <p class="hint">托福 100 分建议 8000；觉得标太多就调高（如 12000），标太少就调低（如 5000）。</p>
 
+<h3 style="font-size:14px;margin-top:18px">划词卡片：各区块的引擎</h3>
+<p class="hint">各区块同时送出、各自完成就显示。标准音标与生词音标一律用内建离线词典（CMUdict），不经过大模型。</p>
+<label>翻译</label>
+<select id="trEngine">
+  <option value="local-1.8b">本地模型（HY-MT 1.8B）— 最快、免费（推荐）</option>
+  <option value="local-7b">本地模型（Hunyuan-MT 7B）— 较慢，术语会附英文</option>
+  <option value="llm">大模型（上面选的 OpenAI / Claude）</option>
+</select>
+<p class="hint">本地模型需要先启动「课堂逐字稿」App（在 lecture-transcriber 资料夹执行 npm start），免费、离线。</p>
+<label>连音</label>
+<select id="linkEngine"><option value="llm">本地规则 + 大模型补充修正（推荐）</option><option value="rules">只用本地规则（最快、免费）</option></select>
+<label>生词释义</label>
+<select id="senseEngine">
+  <option value="pick">词典候选义项 + 大模型依语境挑选（推荐）</option>
+  <option value="dict">只用词典第一个义项（最快、免费）</option>
+  <option value="llm">大模型直接写释义</option>
+</select>
+<label><input id="prefetchEnrich" type="checkbox" style="width:auto"> 选取文字出现小圆点时就在背景开始分析（点开更快）</label>
+
 <h2>3. 朗读（自然连音）</h2>
 <label>朗读引擎</label>
 <select id="ttsEngine">

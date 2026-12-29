@@ -16,6 +16,11 @@
     openaiVoice: "marin",
     vocabThreshold: "8000",
     evalModel: "gpt-audio-1.5",
-    biEngine: "local",           // 双语对照：local（Chrome 内建）| llm（大模型）
+    biEngine: "local",
+    // 划词卡片各区块的引擎（标准音标、生词音标一律用本地词典 CMUdict）
+    trEngine: "local-1.8b",      // 翻译（实测 100 词约 0.4–1.2 s、免费）：llm（上面的 provider）| local-1.8b | local-7b（课堂逐字稿 App 的本地模型）
+    linkEngine: "llm",           // 连音：llm | rules（本地规则）
+    senseEngine: "pick",         // 生词释义：pick（词典候选义项 + 大模型依语境挑编号）| dict（词典第一义）| llm（大模型从零写）
+    prefetchEnrich: true,        // 小圆点出现时就在背景开始分析           // 双语对照：local（Chrome 内建）| llm（大模型）
   });
 })(typeof self !== "undefined" ? self : globalThis);

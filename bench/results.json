@@ -1,0 +1,2728 @@
+{
+ "dictLoadMs": 85,
+ "rows": [
+  {
+   "section": "ipa-std",
+   "engine": "dict",
+   "median": 0.1123749999999859,
+   "p90": 0.3972919999999931,
+   "click": 0,
+   "quality": 1,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "teɪk ˈɪntu əˈkaʊnt",
+       "linked": "teɪk‿ˈɪntu‿ʷəˈkaʊnt",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "take into",
+        "rule": "连读",
+        "note": "词尾辅音 k 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "teɪk‿ˈɪntu"
+       },
+       {
+        "type": "linking",
+        "span": "into account",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "ˈɪntu‿ʷəˈkaʊnt"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 8,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "lɛt mi ɡɛt bæk tu ju ɑn ðæt",
+       "linked": "lɛt mi ɡɛt̚ bæk̚ tə ju‿ʷɑn ðæt",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "get back",
+        "rule": "不完全爆破",
+        "note": "t 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "ɡɛt̚ bæk̚"
+       },
+       {
+        "type": "linking",
+        "span": "back to",
+        "rule": "不完全爆破",
+        "note": "k 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "bæk̚ tə"
+       },
+       {
+        "type": "linking",
+        "span": "you on",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "ju‿ʷɑn"
+       },
+       {
+        "type": "linking",
+        "span": "to",
+        "rule": "弱读",
+        "note": "to 弱读成 /tə/",
+        "local": true,
+        "ipa": "tə"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 10,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ɪt tɝnz aʊt ðæt ðə ˈælɡɚɪðəm rʌnz ɪn ˈlɪniɚ taɪm",
+       "linked": "ɪ‿tɝnz‿aʊt ðæt ði‿ˈʲælɡɚɪðəm rʌnz‿ɪn ˈlɪniɚ taɪm",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "It turns",
+        "rule": "同辅音合并",
+        "note": "两个 t 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "ɪ‿tɝnz"
+       },
+       {
+        "type": "linking",
+        "span": "turns out",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "tɝnz‿aʊt"
+       },
+       {
+        "type": "linking",
+        "span": "the algorithm",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ˈʲælɡɚɪðəm"
+       },
+       {
+        "type": "linking",
+        "span": "runs in",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "rʌnz‿ɪn"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ði"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 15,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "aɪ ʃʊd hæv toʊld ju əˈbaʊt ɪt ˈɝliɚ | bʌt aɪ ˈdɪdənt wɑnt tu ˈwɝi ju",
+       "linked": "aɪ ʃəɾ‿əv toʊl‿dʒu‿ʷəˈbaʊɾ‿ɪɾ‿ˈɝliɚ | bəɾ‿aɪ ˈdɪdən wɑn‿tə ˈwɝi ju",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "should have",
+        "rule": "h 弱化＋闪音",
+        "note": "have 在句中弱读时 h 脱落，前面的 d 直接接上元音；d 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "ʃəɾ‿əv"
+       },
+       {
+        "type": "linking",
+        "span": "told you",
+        "rule": "腭化",
+        "note": "d + y 融合成 /dʒ/",
+        "local": true,
+        "ipa": "toʊl‿dʒu"
+       },
+       {
+        "type": "linking",
+        "span": "you about",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "dʒu‿ʷəˈbaʊɾ"
+       },
+       {
+        "type": "linking",
+        "span": "about it",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "ʷəˈbaʊɾ‿ɪɾ"
+       },
+       {
+        "type": "linking",
+        "span": "it earlier",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "ɪɾ‿ˈɝliɚ"
+       },
+       {
+        "type": "linking",
+        "span": "but I",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "bəɾ‿aɪ"
+       },
+       {
+        "type": "linking",
+        "span": "didn't want",
+        "rule": "省音",
+        "note": "辅音之间的 t 通常省略不发",
+        "local": true,
+        "ipa": "ˈdɪdən wɑn"
+       },
+       {
+        "type": "linking",
+        "span": "want to",
+        "rule": "同辅音合并",
+        "note": "两个 t 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "wɑn‿tə"
+       },
+       {
+        "type": "linking",
+        "span": "should",
+        "rule": "弱读",
+        "note": "should 弱读成 /ʃəd/",
+        "local": true,
+        "ipa": "ʃəɾ"
+       },
+       {
+        "type": "linking",
+        "span": "have",
+        "rule": "弱读",
+        "note": "have 弱读，h 常脱落",
+        "local": true,
+        "ipa": "əv"
+       },
+       {
+        "type": "linking",
+        "span": "to",
+        "rule": "弱读",
+        "note": "to 弱读成 /tə/",
+        "local": true,
+        "ipa": "tə"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 8,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ðə rɪˈzʌlts wɝ stəˈtɪstɪkəli səɡˈnɪfɪkənt əˈkrɔs ɔl kənˈdɪʃənz",
+       "linked": "ðə rɪˈzʌlts wɚ stəˈtɪstɪkəli səɡˈnɪfɪkənt‿əˈkrɔs‿ɔl kənˈdɪʃənz",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "significant across",
+        "rule": "连读",
+        "note": "词尾辅音 t 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "səɡˈnɪfɪkənt‿əˈkrɔs"
+       },
+       {
+        "type": "linking",
+        "span": "across all",
+        "rule": "连读",
+        "note": "词尾辅音 s 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "əˈkrɔs‿ɔl"
+       },
+       {
+        "type": "linking",
+        "span": "The",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ðə"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "foʊtoʊˈsɪnθəsɪs ˈkɑnvɚts laɪt ˈɛnɚdʒi ˈɪntu ˈkɛməkəl ˈɛnɚdʒi ðæt kæn ˈleɪtɚ bi riˈlist tu ˈfjuəl ðə ˈɔrɡənɪzəmz ækˈtɪvətiz",
+       "linked": "foʊtoʊˈsɪnθəsɪs ˈkɑnvɚts laɪɾ‿ˈɛnɚdʒi‿ˈʲɪntu ˈkɛməkəl‿ˈɛnɚdʒi ðæt̚ kən ˈleɪtɚ bi riˈlis‿tə ˈfjuəl ði‿ˈʲɔrɡənɪzəmz‿ækˈtɪvətiz",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "light energy",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "laɪɾ‿ˈɛnɚdʒi"
+       },
+       {
+        "type": "linking",
+        "span": "energy into",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ˈɛnɚdʒi‿ˈʲɪntu"
+       },
+       {
+        "type": "linking",
+        "span": "chemical energy",
+        "rule": "连读",
+        "note": "词尾辅音 l 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈkɛməkəl‿ˈɛnɚdʒi"
+       },
+       {
+        "type": "linking",
+        "span": "that can",
+        "rule": "不完全爆破",
+        "note": "t 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "ðæt̚ kən"
+       },
+       {
+        "type": "linking",
+        "span": "released to",
+        "rule": "同辅音合并",
+        "note": "两个 t 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "riˈlis‿tə"
+       },
+       {
+        "type": "linking",
+        "span": "the organism's",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ˈʲɔrɡənɪzəmz"
+       },
+       {
+        "type": "linking",
+        "span": "organism's activities",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈʲɔrɡənɪzəmz‿ækˈtɪvətiz"
+       },
+       {
+        "type": "linking",
+        "span": "can",
+        "rule": "弱读",
+        "note": "can 在句中弱读成 /kən/（重读 /kæn/ 常表示 can't 的对比）",
+        "local": true,
+        "ipa": "kən"
+       },
+       {
+        "type": "linking",
+        "span": "to",
+        "rule": "弱读",
+        "note": "to 弱读成 /tə/",
+        "local": true,
+        "ipa": "tə"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ði"
+       }
+      ],
+      "words": [
+       {
+        "type": "word",
+        "word": "Photosynthesis",
+        "lemma": "photosynthesis",
+        "ipa": "foʊtoʊˈsɪnθəsɪs",
+        "pos": "n.",
+        "meaning": "n. 光合作用；[化] 光合作用",
+        "local": true
+       }
+      ]
+     }
+    },
+    {
+     "words": 37,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ɪn ðɪs ˈlɛktʃɚ | wil lʊk æt haʊ hæʃ ˈteɪbəlz wɝk ˈʌndɚ ðə hʊd | wil stɑrt wɪð ðə ˈbeɪsɪk aɪˈdiə ʌv ˈhæʃɪŋ | ðɛn tɔk əˈbaʊt kəˈlɪʒənz ənd haʊ tu riˈzɑlv ðɛm | ənd ˈfaɪnəli ˈænəlaɪz ðə ɪkˈspɛktəd ˈrʌnɪŋ taɪm",
+       "linked": "ɪn ðɪs ˈlɛktʃɚ | wi‿lʊk‿ət haʊ hæʃ ˈteɪbəlz wɝk‿ˈʌndɚ ðə hʊd | wil stɑrt wɪ‿ðə ˈbeɪsɪk‿aɪˈdiə əv ˈhæʃɪŋ | ðɛn tɔk‿əˈbaʊt̚ kəˈlɪʒənz‿ən haʊ tə riˈzɑlv ðɛm | ən ˈfaɪnəli‿ˈʲænəlaɪz ði‿ʲɪkˈspɛktəd ˈrʌnɪŋ taɪm",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "we'll look",
+        "rule": "同辅音合并",
+        "note": "两个 l 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "wi‿lʊk"
+       },
+       {
+        "type": "linking",
+        "span": "look at",
+        "rule": "连读",
+        "note": "词尾辅音 k 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "lʊk‿ət"
+       },
+       {
+        "type": "linking",
+        "span": "work under",
+        "rule": "连读",
+        "note": "词尾辅音 k 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "wɝk‿ˈʌndɚ"
+       },
+       {
+        "type": "linking",
+        "span": "with the",
+        "rule": "同辅音合并",
+        "note": "两个 ð 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "wɪ‿ðə"
+       },
+       {
+        "type": "linking",
+        "span": "basic idea",
+        "rule": "连读",
+        "note": "词尾辅音 k 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈbeɪsɪk‿aɪˈdiə"
+       },
+       {
+        "type": "linking",
+        "span": "talk about",
+        "rule": "连读",
+        "note": "词尾辅音 k 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "tɔk‿əˈbaʊt̚"
+       },
+       {
+        "type": "linking",
+        "span": "about collisions",
+        "rule": "不完全爆破",
+        "note": "t 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "əˈbaʊt̚ kəˈlɪʒənz"
+       },
+       {
+        "type": "linking",
+        "span": "collisions and",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "kəˈlɪʒənz‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "finally analyze",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ˈfaɪnəli‿ˈʲænəlaɪz"
+       },
+       {
+        "type": "linking",
+        "span": "the expected",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ʲɪkˈspɛktəd"
+       },
+       {
+        "type": "linking",
+        "span": "at",
+        "rule": "弱读",
+        "note": "at 弱读成 /ət/",
+        "local": true,
+        "ipa": "ət"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ðə"
+       }
+      ],
+      "words": [
+       {
+        "type": "word",
+        "word": "hash",
+        "lemma": "hash",
+        "ipa": "hæʃ",
+        "pos": "n.",
+        "meaning": "n. 剁碎的食物, 雜亂無章的的一大堆, 雜燴, 複述；vt. 切碎, 搞糟",
+        "local": true
+       }
+      ]
+     }
+    },
+    {
+     "words": 21,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "dɪˈspaɪt ðə ɪˈnɪʃəl ˈskɛptɪsɪzəm | ðə kəˈmɪti ɪˈvɛntʃəwəli əˈpruvd ðə prəˈpoʊzəl | ˈsaɪtɪŋ ɪts pəˈtɛnʃəl tu rəˈdus lɔŋ tɝm kɑsts ənd ɪmˈpruv ˈstudənt ˈaʊtkʌmz",
+       "linked": "dɪˈspaɪt ði‿ʲɪˈnɪʃəl ˈskɛptɪsɪzəm | ðə kəˈmɪti‿ʲɪˈvɛntʃəwəli‿ʲəˈpruv ðə prəˈpoʊzəl | ˈsaɪtɪŋ‿ɪts pəˈtɛnʃəl tə rəˈdus lɔŋ tɝm kɑsts‿ən‿ɪmˈpruv ˈstudənt‿ˈaʊtkʌmz",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "the initial",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ʲɪˈnɪʃəl"
+       },
+       {
+        "type": "linking",
+        "span": "committee eventually",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "kəˈmɪti‿ʲɪˈvɛntʃəwəli"
+       },
+       {
+        "type": "linking",
+        "span": "eventually approved",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ʲɪˈvɛntʃəwəli‿ʲəˈpruv"
+       },
+       {
+        "type": "linking",
+        "span": "approved the",
+        "rule": "省音",
+        "note": "辅音之间的 d 通常省略不发",
+        "local": true,
+        "ipa": "ʲəˈpruv ðə"
+       },
+       {
+        "type": "linking",
+        "span": "citing its",
+        "rule": "连读",
+        "note": "词尾辅音 ŋ 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈsaɪtɪŋ‿ɪts"
+       },
+       {
+        "type": "linking",
+        "span": "costs and",
+        "rule": "连读",
+        "note": "词尾辅音 s 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "kɑsts‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "and improve",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ən‿ɪmˈpruv"
+       },
+       {
+        "type": "linking",
+        "span": "student outcomes",
+        "rule": "连读",
+        "note": "词尾辅音 t 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈstudənt‿ˈaʊtkʌmz"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ði"
+       },
+       {
+        "type": "linking",
+        "span": "to",
+        "rule": "弱读",
+        "note": "to 弱读成 /tə/",
+        "local": true,
+        "ipa": "tə"
+       },
+       {
+        "type": "linking",
+        "span": "and",
+        "rule": "弱读",
+        "note": "and 弱读成 /ən/，d 几乎不发音",
+        "local": true,
+        "ipa": "ən"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ə ˈrændəm ˈvɛriəbəl ɪz ə ˈfʌŋkʃən ðæt əˈsaɪnz ə nuˈmɛrəkəl ˈvælju tu itʃ ˈaʊtkʌm ʌv æn ɪkˈspɛrəmənt",
+       "linked": "ə ˈrændəm ˈvɛriəbəl‿ɪz‿ə ˈfʌŋkʃən ðæɾ‿əˈsaɪnz‿ə nuˈmɛrəkəl ˈvælju tu‿ʷitʃ‿ˈaʊtkʌm‿əv‿ən‿ɪkˈspɛrəmənt",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "variable is",
+        "rule": "连读",
+        "note": "词尾辅音 l 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈvɛriəbəl‿ɪz"
+       },
+       {
+        "type": "linking",
+        "span": "is a",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɪz‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "that assigns",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "ðæɾ‿əˈsaɪnz"
+       },
+       {
+        "type": "linking",
+        "span": "assigns a",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "əˈsaɪnz‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "to each",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "tu‿ʷitʃ"
+       },
+       {
+        "type": "linking",
+        "span": "each outcome",
+        "rule": "连读",
+        "note": "词尾辅音 tʃ 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ʷitʃ‿ˈaʊtkʌm"
+       },
+       {
+        "type": "linking",
+        "span": "outcome of",
+        "rule": "连读",
+        "note": "词尾辅音 m 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈaʊtkʌm‿əv"
+       },
+       {
+        "type": "linking",
+        "span": "of an",
+        "rule": "连读",
+        "note": "词尾辅音 v 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "əv‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "an experiment",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ən‿ɪkˈspɛrəmənt"
+       },
+       {
+        "type": "linking",
+        "span": "of",
+        "rule": "弱读",
+        "note": "of 弱读成 /əv/，常只剩 /ə/",
+        "local": true,
+        "ipa": "əv"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "səˈplaɪ ənd dɪˈmænd dəˈtɝmən ðə ikwəˈlɪbriəm praɪs ɪn ə kəmˈpɛtətɪv ˈmɑrkət | æt list ɪn ðə ʃɔrt rʌn",
+       "linked": "səˈplaɪ‿ʲən dɪˈmæn‿dəˈtɝmən ði‿ʲikwəˈlɪbriəm praɪs‿ɪn‿ə kəmˈpɛtətɪv ˈmɑrkət | ət list‿ɪn ðə ʃɔrt rʌn",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "Supply and",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "səˈplaɪ‿ʲən"
+       },
+       {
+        "type": "linking",
+        "span": "demand determine",
+        "rule": "同辅音合并",
+        "note": "两个 d 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "dɪˈmæn‿dəˈtɝmən"
+       },
+       {
+        "type": "linking",
+        "span": "the equilibrium",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ʲikwəˈlɪbriəm"
+       },
+       {
+        "type": "linking",
+        "span": "price in",
+        "rule": "连读",
+        "note": "词尾辅音 s 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "praɪs‿ɪn"
+       },
+       {
+        "type": "linking",
+        "span": "in a",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɪn‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "least in",
+        "rule": "连读",
+        "note": "词尾辅音 t 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "list‿ɪn"
+       },
+       {
+        "type": "linking",
+        "span": "and",
+        "rule": "弱读",
+        "note": "and 弱读成 /ən/，d 几乎不发音",
+        "local": true,
+        "ipa": "ʲən"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ði"
+       },
+       {
+        "type": "linking",
+        "span": "at",
+        "rule": "弱读",
+        "note": "at 弱读成 /ət/",
+        "local": true,
+        "ipa": "ət"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 20,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ˈnʊrɑnz kəˈmjunəkeɪt wɪð itʃ ˈʌðɚ θru ɪˈlɛktrɪkəl ənd ˈkɛməkəl ˈsɪɡnəlz | ənd ðə ˈdʒʌŋkʃən bɪˈtwin tu ˈnʊrɑnz ɪz kɔld ə ˈsɪæps",
+       "linked": "ˈnʊrɑnz kəˈmjunəkeɪt wɪð‿itʃ‿ˈʌðɚ θru‿ʷɪˈlɛktrɪkəl‿ən ˈkɛməkəl ˈsɪɡnəlz | ən ðə ˈdʒʌŋkʃən bɪˈtwin tu ˈnʊrɑnz‿ɪz kɔld‿ə ˈsɪæps",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "with each",
+        "rule": "连读",
+        "note": "词尾辅音 ð 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "wɪð‿itʃ"
+       },
+       {
+        "type": "linking",
+        "span": "each other",
+        "rule": "连读",
+        "note": "词尾辅音 tʃ 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "itʃ‿ˈʌðɚ"
+       },
+       {
+        "type": "linking",
+        "span": "through electrical",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "θru‿ʷɪˈlɛktrɪkəl"
+       },
+       {
+        "type": "linking",
+        "span": "electrical and",
+        "rule": "连读",
+        "note": "词尾辅音 l 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ʷɪˈlɛktrɪkəl‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "neurons is",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈnʊrɑnz‿ɪz"
+       },
+       {
+        "type": "linking",
+        "span": "called a",
+        "rule": "连读",
+        "note": "词尾辅音 d 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "kɔld‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "and",
+        "rule": "弱读",
+        "note": "and 弱读成 /ən/，d 几乎不发音",
+        "local": true,
+        "ipa": "ən"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ðə"
+       }
+      ],
+      "words": [
+       {
+        "type": "word",
+        "word": "Neurons",
+        "lemma": "neuron",
+        "ipa": "ˈnʊrɑn",
+        "pos": "n.",
+        "meaning": "n. 神經原, 軸索, 神經細胞；[計] 神經元",
+        "local": true
+       },
+       {
+        "type": "word",
+        "word": "synapse",
+        "lemma": "synapse",
+        "ipa": "ˈsɪæps",
+        "pos": "n.",
+        "meaning": "n. (神經)突觸, 神經鍵；[醫] 突觸, 神經鍵",
+        "local": true
+       }
+      ]
+     }
+    },
+    {
+     "words": 27,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "bɪˈfɔr wi muv ɑn | lɛts meɪk ʃʊr ˈɛvriwʌn ʌndɚˈstændz ðə ˈdɪfɚəns bɪˈtwin kɔrəˈleɪʃən ənd kɔˈzeɪʃən | bɪˈkɔz ɪts ˈɡoʊɪŋ tu kʌm ʌp əˈɡɛn ənd əˈɡɛn ɪn ðɪs kɔrs",
+       "linked": "bɪˈfɔr wi muv‿ɑn | lɛts meɪk ʃʊr‿ˈɛvriwʌn‿ʌndɚˈstændz ðə ˈdɪfɚəns bɪˈtwin kɔrəˈleɪʃən‿ən kɔˈzeɪʃən | bɪˈkɔz‿ɪts ˈɡoʊɪŋ tə kʌm‿ʌp‿əˈɡɛn‿ən‿əˈɡɛn‿ɪn ðɪs kɔrs",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "move on",
+        "rule": "连读",
+        "note": "词尾辅音 v 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "muv‿ɑn"
+       },
+       {
+        "type": "linking",
+        "span": "sure everyone",
+        "rule": "连读",
+        "note": "词尾辅音 r 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ʃʊr‿ˈɛvriwʌn"
+       },
+       {
+        "type": "linking",
+        "span": "everyone understands",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈɛvriwʌn‿ʌndɚˈstændz"
+       },
+       {
+        "type": "linking",
+        "span": "correlation and",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "kɔrəˈleɪʃən‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "because it's",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "bɪˈkɔz‿ɪts"
+       },
+       {
+        "type": "linking",
+        "span": "come up",
+        "rule": "连读",
+        "note": "词尾辅音 m 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "kʌm‿ʌp"
+       },
+       {
+        "type": "linking",
+        "span": "up again",
+        "rule": "连读",
+        "note": "词尾辅音 p 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ʌp‿əˈɡɛn"
+       },
+       {
+        "type": "linking",
+        "span": "again and",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "əˈɡɛn‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "and again",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ən‿əˈɡɛn"
+       },
+       {
+        "type": "linking",
+        "span": "again in",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "əˈɡɛn‿ɪn"
+       },
+       {
+        "type": "linking",
+        "span": "the",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ðə"
+       },
+       {
+        "type": "linking",
+        "span": "and",
+        "rule": "弱读",
+        "note": "and 弱读成 /ən/，d 几乎不发音",
+        "local": true,
+        "ipa": "ən"
+       }
+      ],
+      "words": [
+       {
+        "type": "word",
+        "word": "causation",
+        "lemma": "causation",
+        "ipa": "kɔˈzeɪʃən",
+        "pos": "n.",
+        "meaning": "n. 因果關係, 原因；[法] 因果律, 原因作用, 因果關係",
+        "local": true
+       }
+      ]
+     }
+    },
+    {
+     "words": 26,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ðə ɪnˈdʌstriəl rɛvəˈluʃən bɪˈɡæn ɪn ˈbrɪtən ɪn ðə leɪt eɪˈtinθ ˈsɛntʃɚi ənd sprɛd tu ˈjʊrəp ənd nɔrθ əˈmɛrəkə | fʌndəˈmɛntəli ˈtʃeɪndʒɪŋ ðə weɪ ˈpipəl lɪvd ənd wɝkt",
+       "linked": "ði‿ʲɪnˈdʌstriəl rɛvəˈluʃən bɪˈɡæn‿ɪn ˈbrɪtən‿ɪn ðə leɪɾ‿eɪˈtinθ ˈsɛntʃɚi‿ʲən sprɛd̚ tə ˈjʊrəp‿ə‿nɔrθ‿əˈmɛrəkə | fʌndəˈmɛntəli ˈtʃeɪndʒɪŋ ðə weɪ ˈpipə‿lɪvd‿ən wɝkt",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "The Industrial",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ʲɪnˈdʌstriəl"
+       },
+       {
+        "type": "linking",
+        "span": "began in",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "bɪˈɡæn‿ɪn"
+       },
+       {
+        "type": "linking",
+        "span": "Britain in",
+        "rule": "连读",
+        "note": "词尾辅音 n 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈbrɪtən‿ɪn"
+       },
+       {
+        "type": "linking",
+        "span": "late eighteenth",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "leɪɾ‿eɪˈtinθ"
+       },
+       {
+        "type": "linking",
+        "span": "century and",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ˈsɛntʃɚi‿ʲən"
+       },
+       {
+        "type": "linking",
+        "span": "spread to",
+        "rule": "不完全爆破",
+        "note": "d 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "sprɛd̚ tə"
+       },
+       {
+        "type": "linking",
+        "span": "Europe and",
+        "rule": "连读",
+        "note": "词尾辅音 p 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈjʊrəp‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "and North",
+        "rule": "同辅音合并",
+        "note": "两个 n 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "ə‿nɔrθ"
+       },
+       {
+        "type": "linking",
+        "span": "North America",
+        "rule": "连读",
+        "note": "词尾辅音 θ 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "nɔrθ‿əˈmɛrəkə"
+       },
+       {
+        "type": "linking",
+        "span": "people lived",
+        "rule": "同辅音合并",
+        "note": "两个 l 只发一次，稍微拉长",
+        "local": true,
+        "ipa": "ˈpipə‿lɪvd"
+       },
+       {
+        "type": "linking",
+        "span": "lived and",
+        "rule": "连读",
+        "note": "词尾辅音 d 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "lɪvd‿ən"
+       },
+       {
+        "type": "linking",
+        "span": "The",
+        "rule": "弱读",
+        "note": "the 弱读成 /ðə/（元音前读 /ði/）",
+        "local": true,
+        "ipa": "ði"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 70,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "wɛn ju raɪt ə riˈkɝsɪv ˈfʌŋkʃən | ju nid tu meɪk ʃʊr ðɛrz ə beɪs keɪs | ˈʌðɚwaɪz | ðə ˈfʌŋkʃən wɪl kip ˈkɔlɪŋ ɪtˈsɛlf ənˈtɪl ðə ˈproʊɡræm rʌnz aʊt ʌv ˈmɛmɚi ənd ˈkræʃɪz | ðɪs ɪz ə ˈvɛri ˈkɑmən mɪˈsteɪk fɔr bɪˈɡɪnɚz | soʊ aɪ wɑnt ju tu peɪ kloʊs əˈtɛnʃən tu ɪt ɪn ðə nɛkst əˈsaɪnmənt | θɪŋk əˈbaʊt wʌt ðə ˈsmɔləst ˈpɑsəbəl ˈɪnpʊt ɪz | ənd wʌt ðə ˈfʌŋkʃən ʃʊd rɪˈtɝn ɪn ðæt keɪs",
+       "linked": "wɛn ju raɪɾ‿ə riˈkɝsɪv ˈfʌŋkʃən | ju nid̚ tə meɪk ʃʊr ðɛrz‿ə beɪs keɪs | ˈʌðɚwaɪz | ðə ˈfʌŋkʃən wɪl kip̚ ˈkɔlɪŋ‿ɪtˈsɛlf‿ənˈtɪl ðə ˈproʊɡræm rʌnz‿aʊɾ‿əv ˈmɛmɚi‿ʲən ˈkræʃɪz | ðɪs‿ɪz‿ə ˈvɛri ˈkɑmən mɪˈsteɪk fɚ bɪˈɡɪnɚz | soʊ‿ʷaɪ wɑn‿tʃu tə peɪ kloʊs‿əˈtɛnʃən tu‿ʷɪɾ‿ɪn ðə nɛkst‿əˈsaɪnmənt | θɪŋk‿əˈbaʊt wʌt ðə ˈsmɔləs ˈpɑsəbəl‿ˈɪnpʊɾ‿ɪz | ən wʌt ðə ˈfʌŋkʃən ʃəd rɪˈtɝn‿ɪn ðæt̚ keɪs",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "write a",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "raɪɾ‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "need to",
+        "rule": "不完全爆破",
+        "note": "d 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "nid̚ tə"
+       },
+       {
+        "type": "linking",
+        "span": "there's a",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ðɛrz‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "keep calling",
+        "rule": "不完全爆破",
+        "note": "p 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "kip̚ ˈkɔlɪŋ"
+       },
+       {
+        "type": "linking",
+        "span": "calling itself",
+        "rule": "连读",
+        "note": "词尾辅音 ŋ 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈkɔlɪŋ‿ɪtˈsɛlf"
+       },
+       {
+        "type": "linking",
+        "span": "itself until",
+        "rule": "连读",
+        "note": "词尾辅音 f 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɪtˈsɛlf‿ənˈtɪl"
+       },
+       {
+        "type": "linking",
+        "span": "runs out",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "rʌnz‿aʊɾ"
+       },
+       {
+        "type": "linking",
+        "span": "out of",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "aʊɾ‿əv"
+       },
+       {
+        "type": "linking",
+        "span": "memory and",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ˈmɛmɚi‿ʲən"
+       },
+       {
+        "type": "linking",
+        "span": "This is",
+        "rule": "连读",
+        "note": "词尾辅音 s 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ðɪs‿ɪz"
+       },
+       {
+        "type": "linking",
+        "span": "is a",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɪz‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "so I",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "soʊ‿ʷaɪ"
+       }
+      ],
+      "words": [
+       {
+        "type": "word",
+        "word": "recursive",
+        "lemma": "recursive",
+        "ipa": "riˈkɝsɪv",
+        "pos": "a.",
+        "meaning": "a. 迴圈的, 遞迴的；[計] 迴圈的; 遞迴的",
+        "local": true
+       }
+      ]
+     }
+    },
+    {
+     "words": 65,
+     "ms": 0,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "ˈklaɪmət ˈmɑdəlz səˈdʒɛst ðæt ɪf ˈɡrinhaʊs ɡæs ɪˈmɪʃənz kənˈtɪnju æt ðɛr ˈkɝənt reɪt | ˈɡloʊbəl ˈævɚɪdʒ ˈtɛmprətʃɚz kʊd raɪz baɪ mɔr ðæn tu dɪˈɡriz ˈsɛlsiəs baɪ ðə ɛnd ʌv ðə ˈsɛntʃɚi | wɪð ˈsɪriəs ˈkɑnsəkwɛnsəz fɔr ˈæɡrɪkʌltʃɚ | si ˈlɛvəlz | ənd baɪoʊdaɪˈvɝsəti | haʊˈɛvɚ | ðɛr ɪz stɪl kənˈsɪdɚəbəl ənˈsɝtənti əˈbaʊt ˈridʒənəl ɪˈfɛkts | ənd ˈsaɪəntɪsts ˈɛmfəsaɪz ðæt ðə ˈaʊtkʌm dɪˈpɛndz ˈhɛvəli ɑn ˈpɑləsi dɪˈsɪʒənz meɪd ɪn ðə nɛkst fju dɛˈkeɪdz",
+       "linked": "ˈklaɪmət ˈmɑdəlz səˈdʒɛs ðæɾ‿ɪf ˈɡrinhaʊs ɡæs‿ɪˈmɪʃənz kənˈtɪnju‿ʷət ðɛr ˈkɝən reɪt | ˈɡloʊbəl‿ˈævɚɪdʒ ˈtɛmprətʃɚz kəd raɪz baɪ mɔr ðən tu dɪˈɡriz ˈsɛlsiəs baɪ ði‿ʲɛnd‿əv ðə ˈsɛntʃɚi | wɪð ˈsɪriəs ˈkɑnsəkwɛnsəz fɚ‿ˈæɡrɪkʌltʃɚ | si ˈlɛvəlz | ən baɪoʊdaɪˈvɝsəti | haʊˈɛvɚ | ðɛr‿ɪz stɪl kənˈsɪdɚəbəl‿ənˈsɝtənti‿ʲəˈbaʊt ˈridʒənəl‿ɪˈfɛkts | ən ˈsaɪəntɪsts‿ˈɛmfəsaɪz ðæt ði‿ˈʲaʊtkʌm dɪˈpɛndz ˈhɛvəli‿ʲɑn ˈpɑləsi dɪˈsɪʒənz meɪɾ‿ɪn ðə nɛks fju dɛˈkeɪdz",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "suggest that",
+        "rule": "省音",
+        "note": "辅音之间的 t 通常省略不发",
+        "local": true,
+        "ipa": "səˈdʒɛs ðæɾ"
+       },
+       {
+        "type": "linking",
+        "span": "that if",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "ðæɾ‿ɪf"
+       },
+       {
+        "type": "linking",
+        "span": "gas emissions",
+        "rule": "连读",
+        "note": "词尾辅音 s 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɡæs‿ɪˈmɪʃənz"
+       },
+       {
+        "type": "linking",
+        "span": "continue at",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "kənˈtɪnju‿ʷət"
+       },
+       {
+        "type": "linking",
+        "span": "current rate",
+        "rule": "省音",
+        "note": "辅音之间的 t 通常省略不发",
+        "local": true,
+        "ipa": "ˈkɝən reɪt"
+       },
+       {
+        "type": "linking",
+        "span": "global average",
+        "rule": "连读",
+        "note": "词尾辅音 l 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈɡloʊbəl‿ˈævɚɪdʒ"
+       },
+       {
+        "type": "linking",
+        "span": "the end",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ði‿ʲɛnd"
+       },
+       {
+        "type": "linking",
+        "span": "end of",
+        "rule": "连读",
+        "note": "词尾辅音 d 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ʲɛnd‿əv"
+       },
+       {
+        "type": "linking",
+        "span": "for agriculture",
+        "rule": "r 连读",
+        "note": "r 音直接接到下一个元音",
+        "local": true,
+        "ipa": "fɚ‿ˈæɡrɪkʌltʃɚ"
+       },
+       {
+        "type": "linking",
+        "span": "there is",
+        "rule": "连读",
+        "note": "词尾辅音 r 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ðɛr‿ɪz"
+       },
+       {
+        "type": "linking",
+        "span": "considerable uncertainty",
+        "rule": "连读",
+        "note": "词尾辅音 l 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "kənˈsɪdɚəbəl‿ənˈsɝtənti"
+       },
+       {
+        "type": "linking",
+        "span": "uncertainty about",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ənˈsɝtənti‿ʲəˈbaʊt"
+       }
+      ],
+      "words": []
+     }
+    },
+    {
+     "words": 135,
+     "ms": 1,
+     "out": {
+      "ipa": {
+       "type": "ipa",
+       "standard": "wɛn ju raɪt ə riˈkɝsɪv ˈfʌŋkʃən | ju nid tu meɪk ʃʊr ðɛrz ə beɪs keɪs | ˈʌðɚwaɪz | ðə ˈfʌŋkʃən wɪl kip ˈkɔlɪŋ ɪtˈsɛlf ənˈtɪl ðə ˈproʊɡræm rʌnz aʊt ʌv ˈmɛmɚi ənd ˈkræʃɪz | ðɪs ɪz ə ˈvɛri ˈkɑmən mɪˈsteɪk fɔr bɪˈɡɪnɚz | soʊ aɪ wɑnt ju tu peɪ kloʊs əˈtɛnʃən tu ɪt ɪn ðə nɛkst əˈsaɪnmənt | θɪŋk əˈbaʊt wʌt ðə ˈsmɔləst ˈpɑsəbəl ˈɪnpʊt ɪz | ənd wʌt ðə ˈfʌŋkʃən ʃʊd rɪˈtɝn ɪn ðæt keɪs | ˈklaɪmət ˈmɑdəlz səˈdʒɛst ðæt ɪf ˈɡrinhaʊs ɡæs ɪˈmɪʃənz kənˈtɪnju æt ðɛr ˈkɝənt reɪt | ˈɡloʊbəl ˈævɚɪdʒ ˈtɛmprətʃɚz kʊd raɪz baɪ mɔr ðæn tu dɪˈɡriz ˈsɛlsiəs baɪ ðə ɛnd ʌv ðə ˈsɛntʃɚi | wɪð ˈsɪriəs ˈkɑnsəkwɛnsəz fɔr ˈæɡrɪkʌltʃɚ | si ˈlɛvəlz | ənd baɪoʊdaɪˈvɝsəti | haʊˈɛvɚ | ðɛr ɪz stɪl kənˈsɪdɚəbəl ənˈsɝtənti əˈbaʊt ˈridʒənəl ɪˈfɛkts | ənd ˈsaɪəntɪsts ˈɛmfəsaɪz ðæt ðə ˈaʊtkʌm dɪˈpɛndz ˈhɛvəli ɑn ˈpɑləsi dɪˈsɪʒənz meɪd ɪn ðə nɛkst fju dɛˈkeɪdz",
+       "linked": "wɛn ju raɪɾ‿ə riˈkɝsɪv ˈfʌŋkʃən | ju nid̚ tə meɪk ʃʊr ðɛrz‿ə beɪs keɪs | ˈʌðɚwaɪz | ðə ˈfʌŋkʃən wɪl kip̚ ˈkɔlɪŋ‿ɪtˈsɛlf‿ənˈtɪl ðə ˈproʊɡræm rʌnz‿aʊɾ‿əv ˈmɛmɚi‿ʲən ˈkræʃɪz | ðɪs‿ɪz‿ə ˈvɛri ˈkɑmən mɪˈsteɪk fɚ bɪˈɡɪnɚz | soʊ‿ʷaɪ wɑn‿tʃu tə peɪ kloʊs‿əˈtɛnʃən tu‿ʷɪɾ‿ɪn ðə nɛkst‿əˈsaɪnmənt | θɪŋk‿əˈbaʊt wʌt ðə ˈsmɔləs ˈpɑsəbəl‿ˈɪnpʊɾ‿ɪz | ən wʌt ðə ˈfʌŋkʃən ʃəd rɪˈtɝn‿ɪn ðæt̚ keɪs | ˈklaɪmət ˈmɑdəlz səˈdʒɛs ðæɾ‿ɪf ˈɡrinhaʊs ɡæs‿ɪˈmɪʃənz kənˈtɪnju‿ʷət ðɛr ˈkɝən reɪt | ˈɡloʊbəl‿ˈævɚɪdʒ ˈtɛmprətʃɚz kəd raɪz baɪ mɔr ðən tu dɪˈɡriz ˈsɛlsiəs baɪ ði‿ʲɛnd‿əv ðə ˈsɛntʃɚi | wɪð ˈsɪriəs ˈkɑnsəkwɛnsəz fɚ‿ˈæɡrɪkʌltʃɚ | si ˈlɛvəlz | ən baɪoʊdaɪˈvɝsəti | haʊˈɛvɚ | ðɛr‿ɪz stɪl kənˈsɪdɚəbəl‿ənˈsɝtənti‿ʲəˈbaʊt ˈridʒənəl‿ɪˈfɛkts | ən ˈsaɪəntɪsts‿ˈɛmfəsaɪz ðæt ði‿ˈʲaʊtkʌm dɪˈpɛndz ˈhɛvəli‿ʲɑn ˈpɑləsi dɪˈsɪʒənz meɪɾ‿ɪn ðə nɛks fju dɛˈkeɪdz",
+       "local": true
+      },
+      "oov": [],
+      "linking": [
+       {
+        "type": "linking",
+        "span": "write a",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "raɪɾ‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "need to",
+        "rule": "不完全爆破",
+        "note": "d 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "nid̚ tə"
+       },
+       {
+        "type": "linking",
+        "span": "there's a",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ðɛrz‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "keep calling",
+        "rule": "不完全爆破",
+        "note": "p 只做口型、不送气，紧接下一个辅音",
+        "local": true,
+        "ipa": "kip̚ ˈkɔlɪŋ"
+       },
+       {
+        "type": "linking",
+        "span": "calling itself",
+        "rule": "连读",
+        "note": "词尾辅音 ŋ 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ˈkɔlɪŋ‿ɪtˈsɛlf"
+       },
+       {
+        "type": "linking",
+        "span": "itself until",
+        "rule": "连读",
+        "note": "词尾辅音 f 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɪtˈsɛlf‿ənˈtɪl"
+       },
+       {
+        "type": "linking",
+        "span": "runs out",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "rʌnz‿aʊɾ"
+       },
+       {
+        "type": "linking",
+        "span": "out of",
+        "rule": "闪音",
+        "note": "t 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）",
+        "local": true,
+        "ipa": "aʊɾ‿əv"
+       },
+       {
+        "type": "linking",
+        "span": "memory and",
+        "rule": "滑音",
+        "note": "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/",
+        "local": true,
+        "ipa": "ˈmɛmɚi‿ʲən"
+       },
+       {
+        "type": "linking",
+        "span": "This is",
+        "rule": "连读",
+        "note": "词尾辅音 s 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ðɪs‿ɪz"
+       },
+       {
+        "type": "linking",
+        "span": "is a",
+        "rule": "连读",
+        "note": "词尾辅音 z 直接接到下一个词的元音，听起来像一个词",
+        "local": true,
+        "ipa": "ɪz‿ə"
+       },
+       {
+        "type": "linking",
+        "span": "so I",
+        "rule": "滑音",
+        "note": "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/",
+        "local": true,
+        "ipa": "soʊ‿ʷaɪ"
+       }
+      ],
+      "words": [
+       {
+        "type": "word",
+        "word": "recursive",
+        "lemma": "recursive",
+        "ipa": "riˈkɝsɪv",
+        "pos": "a.",
+        "meaning": "a. 迴圈的, 遞迴的；[計] 迴圈的; 遞迴的",
+        "local": true
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "section": "word-ipa+zh",
+   "engine": "dict",
+   "median": 0.10137499999999022,
+   "p90": 0.28916699999999196,
+   "click": 0,
+   "quality": 1,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 8,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 10,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 15,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 8,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": [
+      {
+       "type": "word",
+       "word": "Photosynthesis",
+       "lemma": "photosynthesis",
+       "ipa": "foʊtoʊˈsɪnθəsɪs",
+       "pos": "n.",
+       "meaning": "n. 光合作用；[化] 光合作用",
+       "local": true
+      }
+     ]
+    },
+    {
+     "words": 37,
+     "ms": 0,
+     "out": [
+      {
+       "type": "word",
+       "word": "hash",
+       "lemma": "hash",
+       "ipa": "hæʃ",
+       "pos": "n.",
+       "meaning": "n. 剁碎的食物, 雜亂無章的的一大堆, 雜燴, 複述；vt. 切碎, 搞糟",
+       "local": true
+      }
+     ]
+    },
+    {
+     "words": 21,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 20,
+     "ms": 0,
+     "out": [
+      {
+       "type": "word",
+       "word": "Neurons",
+       "lemma": "neuron",
+       "ipa": "ˈnʊrɑn",
+       "pos": "n.",
+       "meaning": "n. 神經原, 軸索, 神經細胞；[計] 神經元",
+       "local": true
+      },
+      {
+       "type": "word",
+       "word": "synapse",
+       "lemma": "synapse",
+       "ipa": "ˈsɪæps",
+       "pos": "n.",
+       "meaning": "n. (神經)突觸, 神經鍵；[醫] 突觸, 神經鍵",
+       "local": true
+      }
+     ]
+    },
+    {
+     "words": 27,
+     "ms": 0,
+     "out": [
+      {
+       "type": "word",
+       "word": "causation",
+       "lemma": "causation",
+       "ipa": "kɔˈzeɪʃən",
+       "pos": "n.",
+       "meaning": "n. 因果關係, 原因；[法] 因果律, 原因作用, 因果關係",
+       "local": true
+      }
+     ]
+    },
+    {
+     "words": 26,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 70,
+     "ms": 0,
+     "out": [
+      {
+       "type": "word",
+       "word": "recursive",
+       "lemma": "recursive",
+       "ipa": "riˈkɝsɪv",
+       "pos": "a.",
+       "meaning": "a. 迴圈的, 遞迴的；[計] 迴圈的; 遞迴的",
+       "local": true
+      }
+     ]
+    },
+    {
+     "words": 65,
+     "ms": 0,
+     "out": []
+    },
+    {
+     "words": 135,
+     "ms": 0,
+     "out": [
+      {
+       "type": "word",
+       "word": "recursive",
+       "lemma": "recursive",
+       "ipa": "riˈkɝsɪv",
+       "pos": "a.",
+       "meaning": "a. 迴圈的, 遞迴的；[計] 迴圈的; 遞迴的",
+       "local": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "section": "linking",
+   "engine": "rules",
+   "median": 0.14895900000001916,
+   "p90": 0.337333000000001,
+   "click": 0,
+   "quality": 0.75,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 0,
+     "out": [
+      "take into",
+      "into account"
+     ]
+    },
+    {
+     "words": 8,
+     "ms": 0,
+     "out": [
+      "get back",
+      "back to",
+      "you on"
+     ]
+    },
+    {
+     "words": 10,
+     "ms": 0,
+     "out": [
+      "It turns",
+      "turns out",
+      "the algorithm",
+      "runs in"
+     ]
+    },
+    {
+     "words": 15,
+     "ms": 0,
+     "out": [
+      "should have",
+      "told you",
+      "you about",
+      "about it",
+      "it earlier",
+      "but I",
+      "didn't want",
+      "want to"
+     ]
+    },
+    {
+     "words": 8,
+     "ms": 0,
+     "out": [
+      "significant across",
+      "across all"
+     ]
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": [
+      "light energy",
+      "energy into",
+      "chemical energy",
+      "that can",
+      "released to",
+      "the organism's",
+      "organism's activities"
+     ]
+    },
+    {
+     "words": 37,
+     "ms": 0,
+     "out": [
+      "we'll look",
+      "look at",
+      "work under",
+      "with the",
+      "basic idea",
+      "talk about",
+      "about collisions",
+      "collisions and",
+      "finally analyze",
+      "the expected"
+     ]
+    },
+    {
+     "words": 21,
+     "ms": 0,
+     "out": [
+      "the initial",
+      "committee eventually",
+      "eventually approved",
+      "approved the",
+      "citing its",
+      "costs and",
+      "and improve",
+      "student outcomes"
+     ]
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": [
+      "variable is",
+      "is a",
+      "that assigns",
+      "assigns a",
+      "to each",
+      "each outcome",
+      "outcome of",
+      "of an",
+      "an experiment"
+     ]
+    },
+    {
+     "words": 17,
+     "ms": 0,
+     "out": [
+      "Supply and",
+      "demand determine",
+      "the equilibrium",
+      "price in",
+      "in a",
+      "least in"
+     ]
+    },
+    {
+     "words": 20,
+     "ms": 0,
+     "out": [
+      "with each",
+      "each other",
+      "through electrical",
+      "electrical and",
+      "neurons is",
+      "called a"
+     ]
+    },
+    {
+     "words": 27,
+     "ms": 0,
+     "out": [
+      "move on",
+      "sure everyone",
+      "everyone understands",
+      "correlation and",
+      "because it's",
+      "come up",
+      "up again",
+      "again and",
+      "and again",
+      "again in"
+     ]
+    },
+    {
+     "words": 26,
+     "ms": 0,
+     "out": [
+      "The Industrial",
+      "began in",
+      "Britain in",
+      "late eighteenth",
+      "century and",
+      "spread to",
+      "Europe and",
+      "and North",
+      "North America",
+      "people lived",
+      "lived and"
+     ]
+    },
+    {
+     "words": 70,
+     "ms": 0,
+     "out": [
+      "write a",
+      "need to",
+      "there's a",
+      "keep calling",
+      "calling itself",
+      "itself until",
+      "runs out",
+      "out of",
+      "memory and",
+      "This is",
+      "is a",
+      "so I"
+     ]
+    },
+    {
+     "words": 65,
+     "ms": 0,
+     "out": [
+      "suggest that",
+      "that if",
+      "gas emissions",
+      "continue at",
+      "current rate",
+      "global average",
+      "the end",
+      "end of",
+      "for agriculture",
+      "there is",
+      "considerable uncertainty",
+      "uncertainty about"
+     ]
+    },
+    {
+     "words": 135,
+     "ms": 0,
+     "out": [
+      "write a",
+      "need to",
+      "there's a",
+      "keep calling",
+      "calling itself",
+      "itself until",
+      "runs out",
+      "out of",
+      "memory and",
+      "This is",
+      "is a",
+      "so I"
+     ]
+    }
+   ]
+  },
+  {
+   "section": "translation",
+   "engine": "HY-MT-1.8B 1slot whole",
+   "median": 428.3504170000001,
+   "p90": 1211.7887090000004,
+   "click": 411.7887090000004,
+   "quality": 0.9,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 54,
+     "out": "考慮到"
+    },
+    {
+     "words": 8,
+     "ms": 142,
+     "out": "我會再回覆您關於那個問題的。"
+    },
+    {
+     "words": 10,
+     "ms": 188,
+     "out": "事實上，這個演算法其實是以線性時間來執行。"
+    },
+    {
+     "words": 15,
+     "ms": 240,
+     "out": "我應該早點告訴你們的，但我不想讓你們擔心。"
+    },
+    {
+     "words": 8,
+     "ms": 171,
+     "out": "各種條件下，結果均具有統計上的顯著性。"
+    },
+    {
+     "words": 17,
+     "ms": 349,
+     "out": "光合作用將光能轉換成化學能，這種化學能後來可以被釋放出來，用於提供生物體活動所需的能量。"
+    },
+    {
+     "words": 37,
+     "ms": 582,
+     "out": "在這個講座中，我們將了解哈希表在內部是如何運作的。我們會先介紹哈希的基本概念，然後討論如何處理碰撞情況以及如何解決這些問題，最後分析其預期的執行時間。"
+    },
+    {
+     "words": 21,
+     "ms": 499,
+     "out": "雖然最初有人持懷疑態度，但最終委員會還是批准了這個提案，因為他們認為這個方案能夠降低長期成本並提升學生的學習成果。"
+    },
+    {
+     "words": 17,
+     "ms": 255,
+     "out": "隨機變數是一種函數，它能夠將每一個实验结果對應一個數值。"
+    },
+    {
+     "words": 17,
+     "ms": 291,
+     "out": "在競爭性市場中，供應與需求決定了均衡價格，至少在短期內是如此。"
+    },
+    {
+     "words": 20,
+     "ms": 428,
+     "out": "神經元之間通過電信號和化學信號來傳遞訊息，而兩個神經元之間的連接點就稱為神經突触。"
+    },
+    {
+     "words": 27,
+     "ms": 527,
+     "out": "在繼續之前，我們先確保每個人都能理解「相關性」和「因果關係」之間的差異。因為在這門課程中，這兩者會不斷被提及。"
+    },
+    {
+     "words": 26,
+     "ms": 455,
+     "out": "工業革命於十八世紀末在英國開始，後來逐漸擴散到歐洲和北美洲，這個革命徹底改變了人們的生活方式與工作方式。"
+    },
+    {
+     "words": 70,
+     "ms": 1212,
+     "out": "當您撰寫重複呼叫的函數時，必須確保有「基礎情況」的存在；否則，該函數會不斷地自訂呼叫自己，直到程式耗盡記憶體而導致崩潰為止。這是初學者常犯的錯誤，因此我希望您在下一個作業中一定要特別注意這一點。請思考一下，可能的最小輸入值是多少，以及該函數在這種情況下應該返回什麼結果。"
+    },
+    {
+     "words": 65,
+     "ms": 1051,
+     "out": "氣候模型顯示，如果溫室氣體排放繼續以目前的速率持續下去，到本世紀末，全球平均氣溫可能會上升兩度以上。這將對農業、海平面以及生物多樣性造成嚴重的影響。然而，各個地區的影響程度仍有很大的不確定性，科學家們強調，最終的結果將在很大程度上取決於未來幾十年內所做出的政策決策。"
+    },
+    {
+     "words": 135,
+     "ms": 2066,
+     "out": "當您撰寫重複呼叫函數時，必須確保有「基礎情況」的存在；否則，函數將不斷自動呼叫自身，直到程式用完記憶體而崩潰為止。這是初學者常犯的錯誤，因此我希望您在下一個作業中特別注意這一點。請思考一下，可能的最小輸入值是多少，以及該函數在這種情況下應該返回什麼結果。氣候模型指出，如果溫室氣體排放以目前的速率持續下去，到本世紀末，全球平均氣溫可能會上升兩度以上，這將對農業、海平面和生物多樣性造成嚴重影響。然而，對於各個地區的影響仍存在很大的不確定性，科學家強調，最終的結果將在很大程度上取決於未來幾十年內所做出的政策決策。"
+    }
+   ]
+  },
+  {
+   "section": "linking",
+   "engine": "HY-MT-1.8B",
+   "median": 824.1567500000019,
+   "p90": 1575.411458999999,
+   "click": 775.411458999999,
+   "quality": 0.05,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 1575,
+     "out": [
+      "IPA",
+      "linking",
+      "flap t",
+      "elision",
+      "ass assimilation"
+     ]
+    },
+    {
+     "words": 8,
+     "ms": 412,
+     "out": []
+    },
+    {
+     "words": 10,
+     "ms": 475,
+     "out": []
+    },
+    {
+     "words": 15,
+     "ms": 726,
+     "out": [
+      "linking",
+      "flap t",
+      "elision",
+      "ass assimilation"
+     ]
+    },
+    {
+     "words": 8,
+     "ms": 877,
+     "out": [
+      "IPA",
+      "IPA",
+      "IPA"
+     ]
+    },
+    {
+     "words": 17,
+     "ms": 1079,
+     "out": [
+      "IPA",
+      "elision",
+      "ass assimilation"
+     ]
+    },
+    {
+     "words": 37,
+     "ms": 1086,
+     "out": [
+      "IPA",
+      "linking"
+     ]
+    },
+    {
+     "words": 21,
+     "ms": 824,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 379,
+     "out": [
+      "IPA"
+     ]
+    },
+    {
+     "words": 17,
+     "ms": 1163,
+     "out": []
+    },
+    {
+     "words": 20,
+     "ms": 337,
+     "out": [
+      "Neurons communicate with each other through electrical and chemical signals"
+     ]
+    },
+    {
+     "words": 27,
+     "ms": 776,
+     "out": []
+    },
+    {
+     "words": 26,
+     "ms": 637,
+     "out": [
+      "IPA"
+     ]
+    },
+    {
+     "words": 70,
+     "ms": 218,
+     "out": []
+    },
+    {
+     "words": 65,
+     "ms": 2000,
+     "out": []
+    },
+    {
+     "words": 135,
+     "ms": 994,
+     "out": []
+    }
+   ]
+  },
+  {
+   "section": "translation",
+   "engine": "HY-MT-1.8B 4slot whole",
+   "median": 421.442833000001,
+   "p90": 1101.726040999998,
+   "click": 301.7260409999981,
+   "quality": 0.87,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 55,
+     "out": "考慮到"
+    },
+    {
+     "words": 8,
+     "ms": 144,
+     "out": "我會再回覆您關於那個問題的。"
+    },
+    {
+     "words": 10,
+     "ms": 177,
+     "out": "事實上，這個算法其實是以線性時間來執行的。"
+    },
+    {
+     "words": 15,
+     "ms": 242,
+     "out": "我應該早點告訴你們的，但我不想讓你們擔心。"
+    },
+    {
+     "words": 8,
+     "ms": 150,
+     "out": "所有條件下，結果都具有統計上的顯著性。"
+    },
+    {
+     "words": 17,
+     "ms": 332,
+     "out": "光合作用將光能轉換成化學能，這種化學能後來可以被釋放出來，用於提供生物體活動所需的能量。"
+    },
+    {
+     "words": 37,
+     "ms": 595,
+     "out": "在這個講座中，我們將了解哈希表在內部是如何運作的。我們會先介紹哈希的基本概念，然後討論如何處理碰撞情況以及如何解決這些問題，最後再分析其預期的執行時間。"
+    },
+    {
+     "words": 21,
+     "ms": 519,
+     "out": "雖然起初有許多人持懷疑態度，但最終委員會還是批准了這個提案，因為他們認為這個方案能夠降低長期成本並提升學生的學習成果。"
+    },
+    {
+     "words": 17,
+     "ms": 250,
+     "out": "隨機變數是一種函數，它能夠將每一個实验结果對應一個數值。"
+    },
+    {
+     "words": 17,
+     "ms": 287,
+     "out": "在競爭性市場中，供應與需求決定了均衡價格，至少在短期內是如此。"
+    },
+    {
+     "words": 20,
+     "ms": 436,
+     "out": "神經元之間通過電信號和化學信號來進行溝通，而兩個神經元之間的連接點就稱為神經突触。"
+    },
+    {
+     "words": 27,
+     "ms": 536,
+     "out": "在繼續之前，我們先確保每個人都能理解「相關性」和「因果關係」之間的差異。因為這些概念在這門課程中會不斷被提及。"
+    },
+    {
+     "words": 26,
+     "ms": 421,
+     "out": "工業革命於十八世紀末在英國開始，後來擴展到歐洲和北美洲，這個革命徹底改變了人們的生活方式與工作方式。"
+    },
+    {
+     "words": 70,
+     "ms": 1102,
+     "out": "當您撰寫重複呼叫的函數時，必須確保有「基礎情況」的存在；否則，函數會不斷自訪問自身，直到程式用完記憶體而崩潰為止。這是初學者常犯的錯誤，因此我希望您在下一個作業中一定要特別注意這一點。請思考一下，可能的最小輸入值是多少，以及這種情況下函數應該返回什麼結果。"
+    },
+    {
+     "words": 65,
+     "ms": 1056,
+     "out": "氣候模型顯示，如果溫室氣體的排放繼續以目前的速率持續下去，到本世紀末，全球平均氣温可能會上升兩度以上。這將對農業、海平面以及生物多樣性造成嚴重的影響。然而，各個地區的影響程度仍有很大的不確定性，科學家們強調，最終的結果將在很大程度上取決於未來幾十年內所做出的政策決策。"
+    },
+    {
+     "words": 135,
+     "ms": 2097,
+     "out": "當您撰寫遞歸函數時，必須確保有「基礎情況」的存在；否則，函數將會不斷自訪問自身，直到程式耗盡記憶體而導致崩潰為止。這是初學者常犯的錯誤，因此我希望您在下一個作業中特別注意這一點。請思考一下，可能的最小輸入值是多少，以及該情況下函數應該返回何種結果。氣候模型指出，如果溫室氣體排放以目前的速率持續下去，到本世紀末，全球平均氣溫可能會上升兩度以上，這將對農業、海平面以及生物多樣性造成嚴重影響。然而，各個地區的影響仍存在很大的不確定性，科學家強調，最終的結果將在很大程度上取決於未來幾十年內所做出的政策決策。"
+    }
+   ]
+  },
+  {
+   "section": "translation",
+   "engine": "HY-MT-1.8B 4slot split",
+   "median": 372.69416700000147,
+   "p90": 697.2359589999978,
+   "click": 0,
+   "quality": 0.9,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 57,
+     "out": "考慮到"
+    },
+    {
+     "words": 8,
+     "ms": 146,
+     "out": "我會再回覆您關於那個問題的。"
+    },
+    {
+     "words": 10,
+     "ms": 168,
+     "out": "事實上，這個演算法是以線性時間來執行的。"
+    },
+    {
+     "words": 15,
+     "ms": 222,
+     "out": "我應該早點告訴你們的，但我不想讓你們擔心。"
+    },
+    {
+     "words": 8,
+     "ms": 167,
+     "out": "各種條件下，結果均具有統計上的顯著性。"
+    },
+    {
+     "words": 17,
+     "ms": 306,
+     "out": "光合作用將光能轉換成化學能，這種化學能後來可以被釋放出來，作為生物體活動的能源。"
+    },
+    {
+     "words": 37,
+     "ms": 373,
+     "out": "在這個講座中，我們將了解雜湊表在底層的運作方式。我們先來了解哈希的基本概念，然後討論碰撞問題以及如何解決它們，最後分析其預期的執行時間。"
+    },
+    {
+     "words": 21,
+     "ms": 515,
+     "out": "雖然初期有許多人持懷疑態度，但最終委員會還是同意了這個提案，因為他們認為這個方案能夠降低長期成本並提升學生的學習成果。"
+    },
+    {
+     "words": 17,
+     "ms": 253,
+     "out": "隨機變數是一種函數，它能夠將各種實驗結果對應一個數值。"
+    },
+    {
+     "words": 17,
+     "ms": 269,
+     "out": "在競爭性市場中，供應與需求決定了均衡價格，至少在短期內是如此。"
+    },
+    {
+     "words": 20,
+     "ms": 413,
+     "out": "神經元之間通過電氣性和化學性信號來傳達訊息，而兩個神經元之間的連接點就稱為神經節。"
+    },
+    {
+     "words": 27,
+     "ms": 498,
+     "out": "在繼續之前，我們先確保每個人都能理解「相關性」和「因果關係」之間的差異。因為在這門課程中，這兩者將不斷被提及。"
+    },
+    {
+     "words": 26,
+     "ms": 373,
+     "out": "工業革命於十八世紀末在英國開始，後來擴展到歐洲和北美洲，從根本上改變了人們的居住與工作方式。"
+    },
+    {
+     "words": 70,
+     "ms": 697,
+     "out": "當您撰寫重複呼叫的函數時，必須確保有「基礎情況」的存在；否則，該函數將不斷自動呼叫自身，直到程式用完記憶體而導致崩潰為止。這是初學者常犯的一個錯誤，因此我希望你在下一個練習中特別注意這一點。請思考一下，可能的最小輸入值是多少，而當這樣的輸入值被提供時，該函數應該返回什麼結果。"
+    },
+    {
+     "words": 65,
+     "ms": 695,
+     "out": "氣候模型顯示，如果溫室氣體排放繼續以目前的速率持續下去，到本世紀末，全球平均氣溫可能會上升兩度以上。這將對農業、海平面以及生物多樣性造成嚴重的影響。不過，關於這些措施對地區的影響仍有很大的不確定性。科學家們強調，未來幾十年的政策決策將會對這些影響產生重大影響。"
+    },
+    {
+     "words": 135,
+     "ms": 1002,
+     "out": "當您撰寫遞歸函數時，必須確保有「基礎情況」的存在；否則，函數將會不斷呼叫自身，直到程式用完記憶體而崩潰為止。這是初學者常會犯的一個錯誤，因此我希望你在下一個練習中一定要特別注意這一點。請思考一下，可能的最小輸入是什麼， 그리고在那种情況下，函數應該回傳什麼結果。氣候模型顯示，如果溫室氣體排放繼續以目前的速率進行，那麼到本世紀末，全球平均氣溫可能會上升兩度以上。這將對農業、海平面以及生物多樣性造成嚴重的影響。不過，關於這些行為對各地區的影響，目前仍有很多不確定性。科學家們強調，最終的結果將在接下來的幾十年中，主要取決於各國所做出的政策決策。"
+    }
+   ]
+  },
+  {
+   "section": "translation",
+   "engine": "Hunyuan-MT-7B 1slot whole",
+   "median": 906.7870000000039,
+   "p90": 2706.125208999998,
+   "click": 1906.125208999998,
+   "quality": 0.9,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 230,
+     "out": "考慮到…；把…納入考量"
+    },
+    {
+     "words": 8,
+     "ms": 337,
+     "out": "有關那件事，我稍後再聯絡您。"
+    },
+    {
+     "words": 10,
+     "ms": 687,
+     "out": "原來這個算法的運行時間是線性的（即運行時間與輸入數量的關係為線性函數）。"
+    },
+    {
+     "words": 15,
+     "ms": 448,
+     "out": "我早該把這件事告訴你，但我不想讓你擔心。"
+    },
+    {
+     "words": 8,
+     "ms": 456,
+     "out": "在所有情況下，研究結果在統計上都具有顯著意義。"
+    },
+    {
+     "words": 17,
+     "ms": 767,
+     "out": "光合作用將光能轉換為化學能，這些化學能之後可被用來支持生物體的各項活動。"
+    },
+    {
+     "words": 37,
+     "ms": 1642,
+     "out": "在這個講座中，我們將探討哈希表（hash table）的內部運作原理。我們會從哈希（hashing）的基本概念開始講起，接著討論碰撞（collision）問題以及解決方法，最後分析其預期的執行時間（running time）。"
+    },
+    {
+     "words": 21,
+     "ms": 941,
+     "out": "儘管起初存在疑慮，委員會最終仍批准了該提案，並指出其有助於降低長期成本及提升學生學習成果的潛力。"
+    },
+    {
+     "words": 17,
+     "ms": 633,
+     "out": "隨機變量是一種函數，它會將實驗的每個結果對應一個數值。"
+    },
+    {
+     "words": 17,
+     "ms": 614,
+     "out": "在競爭性市場中，供給與需求至少在短期內會決定價格的平衡點。"
+    },
+    {
+     "words": 20,
+     "ms": 907,
+     "out": "神經元透過電信號和化學信號相互傳達訊息，而兩個神經元之間的連接點稱為突觸（synapse）。"
+    },
+    {
+     "words": 27,
+     "ms": 1426,
+     "out": "在繼續學習之前，我們要先確保每個人都明白「相關性」（correlation）與「因果關係」（causation）之間的區別。因為在這門課程中，這個概念會反複出現。"
+    },
+    {
+     "words": 26,
+     "ms": 948,
+     "out": "工業革命於 18 世紀末發端於英國，之後傳播至歐洲和北美洲，從根本上改變了人們的生存與工作方式。"
+    },
+    {
+     "words": 70,
+     "ms": 2706,
+     "out": "在編寫遞歸函數時，必須確保存在一個「基礎情況」（base case）；否則該函數會不斷重複調用自己，直到程序耗盡記憶體並導致崩潰。這是初學者常犯的錯誤，因此我在下一次作業中特別強調這點。請思考「最可能出現的輸入值是什麼？」，以及「在該情況下函數應該返回什麼結果？」"
+    },
+    {
+     "words": 65,
+     "ms": 2353,
+     "out": "氣候模型預示，如果溫室氣體的排放量繼續保持目前的速度，到本世紀末全球平均氣溫可能上升超過 2 度 Celsius，這將對農業、海平面上升以及生物多樣性造成嚴重影響。然而，各地區所受的影響仍存在很大的不確定性；科學家強調，最終結果在很大程度上取決於未來幾十年內制定的政策決定。"
+    },
+    {
+     "words": 135,
+     "ms": 4803,
+     "out": "在編寫遞歸函數時，必須確保存在一個「基礎情況」（base case）；否則該函數會不斷重複調用自己，直到程序耗盡記憶體並崩潰。這是初學者常犯的錯誤，因此我希望你在下一次作業中特別注意這點。請思考「最小的可能輸入值」是什麼，以及該函數在這種情況下應該返回什麼結果。氣候模型預測：如果溫室氣體的排放量繼續保持目前的速度，到本世紀末全球平均氣溫可能上升超過 2 度 Celsius，這將對農業、海平面上升及生物多樣性造成嚴重影響。然而，各地區的具體影響仍存在許多不確定性；科學家強調，最終結果在很大程度上取決於未來幾十年內所制定的政策決定。"
+    }
+   ]
+  },
+  {
+   "section": "linking",
+   "engine": "Hunyuan-MT-7B",
+   "median": 5978.051291000003,
+   "p90": 15000.705999999991,
+   "click": 14200.705999999991,
+   "quality": 0.06,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 2559,
+     "out": []
+    },
+    {
+     "words": 8,
+     "ms": 5978,
+     "out": []
+    },
+    {
+     "words": 10,
+     "ms": 4181,
+     "out": []
+    },
+    {
+     "words": 15,
+     "ms": 3434,
+     "out": []
+    },
+    {
+     "words": 8,
+     "ms": 3230,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 5079,
+     "out": []
+    },
+    {
+     "words": 37,
+     "ms": 6071,
+     "out": []
+    },
+    {
+     "words": 21,
+     "ms": 6069,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 5348,
+     "out": []
+    },
+    {
+     "words": 17,
+     "ms": 6262,
+     "out": []
+    },
+    {
+     "words": 20,
+     "ms": 5016,
+     "out": []
+    },
+    {
+     "words": 27,
+     "ms": 4695,
+     "out": [
+      "Before we move on, let's make sure everyone understands the difference between correlation and causation, because it's going to come up again and again in this course.",
+      "because it's going to come up again and again in this course."
+     ]
+    },
+    {
+     "words": 26,
+     "ms": 7602,
+     "out": []
+    },
+    {
+     "words": 70,
+     "ms": 15001,
+     "out": []
+    },
+    {
+     "words": 65,
+     "ms": 12242,
+     "out": []
+    },
+    {
+     "words": 135,
+     "ms": 16418,
+     "out": []
+    }
+   ]
+  },
+  {
+   "section": "translation",
+   "engine": "Hunyuan-MT-7B 4slot whole",
+   "median": 1139.068667000014,
+   "p90": 3130.3645419999957,
+   "click": 2330.3645419999957,
+   "quality": 0.9,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 288,
+     "out": "考慮到；將…納入考慮範圍"
+    },
+    {
+     "words": 8,
+     "ms": 554,
+     "out": "我稍後再回覆您有關那件事的問題。"
+    },
+    {
+     "words": 10,
+     "ms": 836,
+     "out": "原來這個算法的運行時間是線性的（即運行時間與輸入數量的關係為線性函數）。"
+    },
+    {
+     "words": 15,
+     "ms": 500,
+     "out": "我早該告訴你這件事的，但我不想讓你擔心。"
+    },
+    {
+     "words": 8,
+     "ms": 632,
+     "out": "在所有實驗條件下，研究結果在統計上都具有顯著意義。"
+    },
+    {
+     "words": 17,
+     "ms": 971,
+     "out": "光合作用將光能轉換為化學能，這些化學能之後可被用來支持生物體的各項活動。"
+    },
+    {
+     "words": 37,
+     "ms": 2058,
+     "out": "在這個講座中，我們將探討哈希表（hash table）的內部運作原理。我們會從哈希（hashing）的基本概念開始講起，接著討論碰撞（collision）問題以及解決方法，最後分析其預期的執行時間（running time）。"
+    },
+    {
+     "words": 21,
+     "ms": 1193,
+     "out": "儘管最初存在疑慮，委員會最終還是批准了該提案，並指出其有助於降低長期成本並提升學生學習成果的潛力。"
+    },
+    {
+     "words": 17,
+     "ms": 737,
+     "out": "隨機變量是一種函數，它會將實驗的每一結果對應一個數值。"
+    },
+    {
+     "words": 17,
+     "ms": 748,
+     "out": "在競爭性市場中，供給與需求至少在短期內會決定價格的平衡點。"
+    },
+    {
+     "words": 20,
+     "ms": 1139,
+     "out": "神經元會透過電信號和化學信號互相傳達訊息，而兩個神經元之間的連結點稱為「突觸」。"
+    },
+    {
+     "words": 27,
+     "ms": 1665,
+     "out": "在繼續之前，我們要先確保每個人都明白「相關性」（correlation）和「因果關係」（causation）之間的區別。因為在這門課程中，這個概念會不斷被提及。"
+    },
+    {
+     "words": 26,
+     "ms": 1212,
+     "out": "工業革命於 18 世紀末發端於英國，之後傳播至歐洲和北美洲，從根本上改變了人們的生存與工作方式。"
+    },
+    {
+     "words": 70,
+     "ms": 3130,
+     "out": "在編寫遞歸函數時，必須確保存在一個「基礎情況」（base case）；否則該函數會不斷重複調用自己，直到程序耗盡記憶體而崩潰。這是初學者常犯的錯誤，因此我在下一次作業中特別強調這點。請思考：最可能的輸入值是什麼？在這種情況下，函數應該返回什麼結果？"
+    },
+    {
+     "words": 65,
+     "ms": 2999,
+     "out": "氣候模型預示，如果溫室氣體的排放量繼續保持目前的速度，到本世紀末全球平均氣溫可能上升超過 2 度 Celsius，這將對農業、海平面上升及生物多樣性造成嚴重影響。然而，各地區所受的影響仍存在許多不確定性；科學家強調，最終結果在很大程度上取決於未來幾十年內制定的政策決定。"
+    },
+    {
+     "words": 135,
+     "ms": 6143,
+     "out": "在編寫遞歸函數時，必須確保存在一個「基礎情況」（base case）；否則該函數會不斷重複調用自己，直到程序內存耗盡並導致系統崩潰。這是初學者常犯的錯誤，因此我在下一次作業中特別強調這一點。請思考「最小的可能輸入值」是什麼，以及該函數在這種情況下應該返回什麼結果。氣候模型預測：如果溫室氣體的排放量繼續保持現在的速率，到本世紀末全球平均氣溫可能上升超過 2 度 Celsius，這將對農業、海平面及生物多樣性造成嚴重影響。然而，各地區的具體影響仍存在許多不確定性；科學家強調，最終結果在很大程度上取決於未來幾十年內所制定的政策決定。"
+    }
+   ]
+  },
+  {
+   "section": "translation",
+   "engine": "Hunyuan-MT-7B 4slot split",
+   "median": 1022.9865829999908,
+   "p90": 2529.1156249999767,
+   "click": 1729.1156249999767,
+   "quality": 0.91,
+   "samples": [
+    {
+     "words": 3,
+     "ms": 345,
+     "out": "考慮到；把…納入考慮範圍"
+    },
+    {
+     "words": 8,
+     "ms": 408,
+     "out": "有關那件事，我稍後會再聯絡您。"
+    },
+    {
+     "words": 10,
+     "ms": 840,
+     "out": "原來這個算法的運行時間是線性的（即運行時間與輸入數量的關係為線性函數）。"
+    },
+    {
+     "words": 15,
+     "ms": 493,
+     "out": "我早該把這件事告訴你的，只是我不想讓你擔心。"
+    },
+    {
+     "words": 8,
+     "ms": 491,
+     "out": "在所有情況下，結果在統計上都具有顯著性。"
+    },
+    {
+     "words": 17,
+     "ms": 939,
+     "out": "光合作用將光能轉換為化學能，這些化學能後來可被用來維持生物體的各項活動。"
+    },
+    {
+     "words": 37,
+     "ms": 1952,
+     "out": "在這個講座中，我們將了解哈希表（hash table）在內部運作的原理。我們會先從哈希（hashing）的基本概念開始講起，接著討論碰撞（collision）問題以及如何解決它們，最後再分析預期的運行時間（running time）。"
+    },
+    {
+     "words": 21,
+     "ms": 1222,
+     "out": "儘管起初存在許多疑慮，委員會最終還是批准了該提案，並指出其有助於降低長期成本並提升學生學習成果的潛力。"
+    },
+    {
+     "words": 17,
+     "ms": 811,
+     "out": "隨機變量是一種函數，它會將實驗的每個結果對應一個數值。"
+    },
+    {
+     "words": 17,
+     "ms": 741,
+     "out": "在競爭性市場中，供給與需求至少在短期內會決定價格的平衡點。"
+    },
+    {
+     "words": 20,
+     "ms": 1023,
+     "out": "神經元會藉由電信號和化學信號互相交流，而兩個神經元之間的連接點稱為「突觸」。"
+    },
+    {
+     "words": 27,
+     "ms": 1922,
+     "out": "在繼續學習之前，我們要先確保每個人都明白「相關性」（correlation）與「因果關係」（causation）之間的差異；因為在這門課程中，這個概念會不斷被提及。"
+    },
+    {
+     "words": 26,
+     "ms": 1331,
+     "out": "工業革命於 18 世紀末發端於英國，後逐漸擴展至歐洲和北美洲，從根本上改變了人們的生활與工作方式。"
+    },
+    {
+     "words": 70,
+     "ms": 2291,
+     "out": "當你編寫一個遞歸函數時，必須確保存在一個「基礎情況」（base case）；否則該函數會不斷重複調用自己，直到程序耗盡記憶體並崩潰。這是初學者常犯的一個錯誤，因此我希望你在下一次作業時能特別注意。想一想：最小的輸入值是什麼？在這種情況下，該函數應該返回什麼結果？"
+    },
+    {
+     "words": 65,
+     "ms": 2529,
+     "out": "氣候模型預示，如果溫室氣體的排放量繼續保持目前的速度，到本世紀末全球平均氣溫可能上升超過 2 度攝氏度，這將對農業、海平面上升以及生物多樣性造成嚴重影響。然而，對於這些改變對各地區的影響仍存在許多不確定性；科學家強調，最終結果在很大程度上取決於未來幾十年內所制定的政策決定。"
+    },
+    {
+     "words": 135,
+     "ms": 3901,
+     "out": "當你編寫一個遞歸函數時，必須確保存在一個「基礎情況」（base case）；否則該函數會不斷重複調用自己，直到程序耗盡記憶體並導致崩潰。這是初學者常犯的一個錯誤，因此我在下一次作業中希望你們能特別留意這點。想一想：最小的輸入值是什麼？在這種情況下，該函數應該返回什麼結果？氣候模型預示，如果溫室氣體的排放量繼續保持目前的速度，到本世紀末全球平均氣溫可能上升超過 2 度 Celsius，這將對農業、海平面以及生物多樣性造成嚴重影響。然而，對於這些改變對各地區的影響仍存在許多不確定性；科學家強調，最終結果在很大程度上取決於未來幾十年內所制定的政策決定。"
+    }
+   ]
+  }
+ ],
+ "dictCoverage": {
+  "words": 245,
+  "ipa": 1,
+  "zh": 0.9673469387755103,
+  "noIpa": [],
+  "noZh": [
+   "I",
+   "were",
+   "organism's",
+   "Britain",
+   "Europe",
+   "North",
+   "America",
+   "there's"
+  ],
+  "spot": [
+   "account\t/əˈkaʊnt/\tn. 報告, 解釋, 估價, 理由, 利潤, 算賬, 帳目；vi. 報帳, 解釋, 導致, 報償, ",
+   "algorithm\t/ˈælɡɚɪðəm/\tn. 演算法；[計] 演算法",
+   "linear\t/ˈlɪniɚ/\ta. 線的, 直線的, 線狀的；[計] 線性",
+   "should\t/ʃʊd/\taux. 應該, 將要",
+   "earlier\t/ˈɝliɚ/\ta. 早的；初期的",
+   "didn't\t/ˈdɪdənt/\tabbr. did not 沒有",
+   "results\t/rɪˈzʌlts/\tn. 結果；成績（result的複數）",
+   "statistically\t/stəˈtɪstɪkəli/\tadv. 用統計的方法, 統計學上",
+   "significant\t/səɡˈnɪfɪkənt/\ta. 重要的, 有效的, 有含義的, 暗示的, 值得注意的",
+   "across\t/əˈkrɔs/\tprep. 越過, 穿過, 與...相交叉, 在...的對面；adv. 交叉, 到另一邊, 在對面,",
+   "conditions\t/kənˈdɪʃənz/\tn. 形勢, 情況, 環境",
+   "Photosynthesis\t/foʊtoʊˈsɪnθəsɪs/\tn. 光合作用；[化] 光合作用",
+   "converts\t/ˈkɑnvɚt/\tn. 皈依者, 改變宗教信仰者；vt. 使改變信仰, 轉換, 兌換, 倒置",
+   "energy\t/ˈɛnɚdʒi/\tn. 精力, 精神, 活力, 能量；[化] 能; 能量",
+   "chemical\t/ˈkɛməkəl/\tn. 化學藥品；a. 化學的, 化學上用的",
+   "released\t/riˈlist/\tv. 已釋出；釋放（release的過去式）",
+   "organism's\t/ˈɔrɡənɪzəmz/\t?",
+   "activities\t/ækˈtɪvətiz/\tn. （activity複數形式）活動；活動區；活動性",
+   "lecture\t/ˈlɛktʃɚ/\tn. 演講, 譴責, 講稿；vt. 演講, 訓誡, 說教",
+   "tables\t/ˈteɪbəlz/\tn. 桌子；附錄；表格（table的複數）",
+   "hashing\t/hæʃ/\tn. 剁碎的食物, 雜亂無章的的一大堆, 雜燴, 複述；vt. 切碎, 搞糟",
+   "collisions\t/kəˈlɪʒən/\tn. 碰撞, 衝突, 牴觸；[計] 衝突",
+   "resolve\t/riˈzɑlv/\tvi. 決定, 分解, 決心；vt. 使分解, 解析, 解決, 消除, 決心",
+   "finally\t/ˈfaɪnəli/\tadv. 最後, 終於",
+   "analyze\t/ˈænəlaɪz/\tvt. 分析, 細察, 分解；[機] 分析",
+   "expected\t/ɪkˈspɛktəd/\ta. 預期的；預料的",
+   "running\t/ˈrʌnɪŋ/\tn. 賽跑, 流出, 運轉；a. 流動的, 跑著的, 連續的",
+   "Despite\t/dɪˈspaɪt/\tn. 輕視, 憎恨；prep. 雖然, 儘管",
+   "initial\t/ɪˈnɪʃəl/\tn. 字首, 首字母；a. 開始的, 最初的, 字首的",
+   "skepticism\t/ˈskɛptɪsɪzəm/\tn. 懷疑論；[醫] 多疑癖",
+   "committee\t/kəˈmɪti/\tn. 委員會；[經] 委員會",
+   "eventually\t/ɪˈvɛntʃəwəli/\tadv. 最後, 終於",
+   "approved\t/əˈpruvd/\ta. 被認可的；經過檢驗的",
+   "proposal\t/prəˈpoʊzəl/\tn. 提議, 計劃, 求婚；[經] 提案, 申請, 投標",
+   "citing\t/saɪt/\tvt. 引用, 引證, 表彰；[建] 引證, 指引",
+   "potential\t/pəˈtɛnʃəl/\tn. 潛在性, 可能性, 潛力, 潛能, 勢, 位；a. 有潛力的, 可能的, 潛在的",
+   "reduce\t/rəˈdus/\tvt. 減少, 分解, 降低, 使衰退, 把...分解, 把...歸納；vi. 減少, 減肥, 縮小",
+   "improve\t/ɪmˈpruv/\tvt. 改良, 提高...的價值, 改善, 利用；vi. 變得更好, 增加",
+   "student\t/ˈstudənt/\tn. 學生, 研究者, 學者",
+   "outcomes\t/ˈaʊtkʌm/\tn. 結果, 出口",
+   "random\t/ˈrændəm/\tn. 隨意, 隨機；a. 任意的, 隨便的, 胡亂的, 隨機的",
+   "variable\t/ˈvɛriəbəl/\tn. 易變的事物, 變數, 可變物, 變數；a. 可變的, 不定的, 易變的, 變數的",
+   "function\t/ˈfʌŋkʃən/\tn. 官能, 職務, 功能, 函式；vi. 活動, 執行, 行使職責",
+   "assigns\t/əˈsaɪn/\tvt. 分配, 指派, 賦值；[計] 賦值",
+   "numerical\t/nuˈmɛrəkəl/\ta. 數字的, 數值的, 以數字表示的, 擅長於計數的；[經] 數字的, 用數字表示的",
+   "outcome\t/ˈaʊtkʌm/\tn. 結果, 出口",
+   "experiment\t/ɪkˈspɛrəmənt/\tn. 實驗, 試驗, 實驗儀器；vi. 實驗, 嘗試",
+   "Supply\t/səˈplaɪ/\tn. 補給, 供給, 供應品；vt. 補給, 供給, 提供, 補充",
+   "demand\t/dɪˈmænd/\tn. 要求, 需求, 需要；v. 要求, 查詢",
+   "determine\t/dəˈtɝmən/\tv. 決定, 決心"
+  ]
+ },
+ "HY-MT-1.8B firstRequestMs": 57,
+ "HY-MT-1.8B": {
+  "load1": {
+   "loadMs": 626,
+   "rssMb": 2322
+  },
+  "load4": {
+   "loadMs": 605,
+   "rssMb": 2593
+  }
+ },
+ "Hunyuan-MT-7B firstRequestMs": 143,
+ "Hunyuan-MT-7B": {
+  "load1": {
+   "loadMs": 604,
+   "rssMb": 5669
+  },
+  "load4": {
+   "loadMs": 907,
+   "rssMb": 5827
+  }
+ }
+}

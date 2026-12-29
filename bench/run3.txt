@@ -1,0 +1,17 @@
+词典载入 85 ms（service worker / offscreen 启动时一次）
+词典覆盖：245 个不同单词，音标 100.0%（缺：），释义 96.7%（缺：I, were, organism's, Britain, Europe, North, America, there's）
+ipa-std      dict           median     0 ms  p90     0 ms  click≈    0 ms  quality 1.00
+word-ipa+zh  dict           median     0 ms  p90     0 ms  click≈    0 ms  quality 1.00
+linking      rules          median     0 ms  p90     0 ms  click≈    0 ms  quality 0.75
+translation  HY-MT-1.8B 1slot whole median   428 ms  p90  1212 ms  click≈  412 ms  quality 0.90
+linking      HY-MT-1.8B     median   824 ms  p90  1575 ms  click≈  775 ms  quality 0.05
+translation  HY-MT-1.8B 4slot whole median   421 ms  p90  1102 ms  click≈  302 ms  quality 0.87
+translation  HY-MT-1.8B 4slot split median   373 ms  p90   697 ms  click≈    0 ms  quality 0.90
+  HY-MT-1.8B：冷启动载入 626 ms，第一个请求 57 ms；RAM 1slot 2322 MB，4slot+fa 2593 MB
+translation  Hunyuan-MT-7B 1slot whole median   907 ms  p90  2706 ms  click≈ 1906 ms  quality 0.90
+linking      Hunyuan-MT-7B  median  5978 ms  p90 15001 ms  click≈14201 ms  quality 0.06
+translation  Hunyuan-MT-7B 4slot whole median  1139 ms  p90  3130 ms  click≈ 2330 ms  quality 0.90
+translation  Hunyuan-MT-7B 4slot split median  1023 ms  p90  2529 ms  click≈ 1729 ms  quality 0.91
+  Hunyuan-MT-7B：冷启动载入 604 ms，第一个请求 143 ms；RAM 1slot 5669 MB，4slot+fa 5827 MB
+略过 OpenAI：没有设定 OPENAI_API_KEY
+明细：bench/results.json
