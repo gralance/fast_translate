@@ -1,0 +1,65 @@
+// 纯函数单元测试（不需要 Chrome）：node --test tests/util.test.js
+const test = require("node:test");
+const assert = require("node:assert");
+const path = require("node:path");
+
+globalThis.self ??= globalThis; // lib 檔以 self 挂全域
+require(path.join(__dirname, "../extension/lib/util.js"));
+require(path.join(__dirname, "../extension/lib/settings.js"));
+// bitrans 只在呼叫 translate 时才碰 chrome.*；isEnglish 是纯函数
+require(path.join(__dirname, "../extension/lib/bitrans.js"));
+const { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject } = globalThis.FTUtil;
+
+test("escapeHtml escapes all HTML-significant characters", () => {
+  assert.strictEqual(escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  assert.strictEqual(escapeHtml(null), "");
+  assert.strictEqual(escapeHtml(42), "42");
+});
+
+test("bytesToBase64 matches Buffer for large inputs (chunked)", () => {
+  const bytes = new Uint8Array(100000).map((_, i) => (i * 31) & 0xff);
+  assert.strictEqual(bytesToBase64(bytes), Buffer.from(bytes).toString("base64"));
+});
+
+test("LRU evicts least recently used", () => {
+  const c = new LRU(2);
+  c.set("a", 1); c.set("b", 2);
+  c.get("a");          // a 变成最近使用
+  c.set("c", 3);       // 应淘汰 b
+  assert.strictEqual(c.get("b"), undefined);
+  assert.strictEqual(c.get("a"), 1);
+  assert.strictEqual(c.get("c"), 3);
+  c.delete("a");
+  assert.strictEqual(c.get("a"), undefined);
+});
+
+test("splitLines reassembles lines across chunk boundaries", async () => {
+  async function* chunks() { yield '{"a":'; yield '1}\n{"b"'; yield ':2}\nlast'; }
+  const out = [];
+  for await (const l of splitLines(chunks())) out.push(l);
+  assert.deepStrictEqual(out, ['{"a":1}', '{"b":2}', "last"]);
+});
+
+test("parseJsonLine ignores non-JSON noise", () => {
+  assert.deepStrictEqual(parseJsonLine('  {"type":"ipa"} '), { type: "ipa" });
+  assert.strictEqual(parseJsonLine("```json"), null);
+  assert.strictEqual(parseJsonLine("{broken"), null);
+});
+
+test("extractJsonObject finds the object inside chatter", () => {
+  assert.deepStrictEqual(extractJsonObject('Sure! {"t":["你好"]} done'), { t: ["你好"] });
+  assert.strictEqual(extractJsonObject("no json here"), null);
+  assert.strictEqual(extractJsonObject(undefined), null);
+});
+
+test("FT_DEFAULTS keeps OpenAI as default provider", () => {
+  assert.strictEqual(globalThis.FT_DEFAULTS.provider, "openai");
+  assert.ok(Object.isFrozen(globalThis.FT_DEFAULTS));
+});
+
+test("FTBi.isEnglish", () => {
+  const { isEnglish } = globalThis.FTBi;
+  assert.ok(isEnglish("This is an English sentence."));
+  assert.ok(!isEnglish("这是一段中文句子，没有英文"));
+  assert.ok(!isEnglish("12 34"));
+});
