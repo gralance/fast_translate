@@ -13,10 +13,19 @@
       };
       r.onsuccess = () => res(r.result);
       r.onerror = () => { dbP = null; rej(r.error); };
+      r.onblocked = () => console.warn("[ft:store] open blocked by another connection");
     });
     return dbP;
   }
-  const tx = async (store, mode, fn) => {
+  // 缓存只是加速用：任何操作超过 STORE_TIMEOUT_MS 就当作没命中，绝不让调用方卡住
+  const STORE_TIMEOUT_MS = 1500;
+  const withTimeout = (p, what) => {
+    let timer;
+    return Promise.race([p, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`[ft:store] ${what} timed out`)), STORE_TIMEOUT_MS); })])
+      .finally(() => clearTimeout(timer));
+  };
+  const tx = (store, mode, fn) => withTimeout(txRaw(store, mode, fn), `${mode} ${store}`).catch((e) => { console.warn(e.message || e); throw e; });
+  const txRaw = async (store, mode, fn) => {
     const d = await db();
     return new Promise((res, rej) => {
       const t = d.transaction(store, mode);

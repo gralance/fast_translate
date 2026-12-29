@@ -324,7 +324,8 @@ async function startEnrich(text) {
   local.catch((e) => console.warn(LOG, "local analyze failed", e));
   const job = { ctrl, s, local, claimed: false, sections: {} };
   const ctx = { text, s, local, signal: ctrl.signal };
-  for (const name of FTEnrich.SECTIONS) job.sections[name] = runSection(name, ctx);
+  // 每个区块最多 SECTION_TIMEOUT_MS：超时就回报失败（卡片改用本地结果），不会无限转圈
+  for (const name of FTEnrich.SECTIONS) job.sections[name] = withTimeout(runSection(name, ctx), SECTION_TIMEOUT_MS, `section ${name}`);
   inflight.set(text, job);
   Promise.allSettled(Object.values(job.sections)).then(() => { if (inflight.get(text) === job) inflight.delete(text); });
   return job;
@@ -380,6 +381,7 @@ function prefetchAudio(text, s) {
 
 // 卡片打开：每个区块完成就送 {type:"section"}；失败则送 failed（卡片改用本地后备）
 async function handleEnrich(text, post, signal) {
+  console.log(LOG, "enrich start", text.length, "chars");
   const job = await startEnrich(text);
   job.claimed = true;
   signal.addEventListener("abort", () => job.ctrl.abort()); // 卡片关闭：中止未完成的请求
@@ -496,6 +498,7 @@ async function ensureOffscreen() {
 }
 
 const OFFSCREEN_TIMEOUT_MS = 4000;
+const SECTION_TIMEOUT_MS = 12000;
 function withTimeout(promise, ms, what) {
   let timer;
   return Promise.race([promise, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`${what} 超时（${ms} ms）`)), ms); })]).finally(() => clearTimeout(timer));

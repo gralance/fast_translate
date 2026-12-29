@@ -393,6 +393,7 @@
     position(rect);
     render();
     if (!connectPort(me, t0)) return;
+    console.log("[ft:content] enrich requested", text.length, "chars");
     port.postMessage({ type: "enrich", text });
     // 保险：任何区块超过 SECTION_TIMEOUT_MS 还没回来，就改用本地后备并显示原因，绝不无限转圈
     setTimeout(() => {
