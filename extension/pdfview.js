@@ -104,7 +104,9 @@ async function load(src) {
       standardFontDataUrl: chrome.runtime.getURL("lib/pdfjs/standard_fonts/"),
     }).promise;
   } catch (e) {
-    doc.innerHTML = `<div id="empty" class="err">无法读取 PDF：${e.message}<br><br>如果是本机档案（file://），请到 chrome://extensions → FastTranslate → 详细资料，打开「允许存取档案网址」，或用上方「打开本地 PDF」。</div>`;
+    console.warn("[ft:pdf] getDocument failed", e);
+    doc.innerHTML = `<div id="empty" class="err"><span></span><br><br>如果是本机档案（file://），请到 chrome://extensions → FastTranslate → 详细资料，打开「允许存取档案网址」，或用上方「打开本地 PDF」。</div>`;
+    doc.querySelector("#empty span").textContent = "无法读取 PDF：" + e.message; // 讯息可能含网址：不当 HTML
     return;
   }
   const meta = await pdf.getMetadata().catch(() => null);

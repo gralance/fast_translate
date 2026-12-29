@@ -5,6 +5,7 @@ const DEFAULTS = {
   vocabThreshold: "8000", evalModel: "gpt-audio-1.5", biEngine: "local",
 };
 const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 chrome.storage.local.get(DEFAULTS, (s) => {
   for (const k in DEFAULTS) {
     const el = $(k);
@@ -72,13 +73,14 @@ async function report() {
   for (const a of all.slice(-30)) for (const p of a.patterns || []) { counts[p.category] = (counts[p.category] || 0) + 1; tips[p.category] = p.tip; }
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const dims = ["accuracy", "fluency", "linking", "prosody"], names = { accuracy: "准确", fluency: "流畅", linking: "连音", prosody: "重音语调" };
+  // 记录内容来自网页选取文字与模型输出：一律跳脱，避免在扩展页面执行注入的 HTML
   $("report").innerHTML = `
     <p>共 ${all.length} 次跟读 · 最近 10 次平均 <b>${avg(recent.map((a) => a.overall))}</b> 分（最早 10 次 ${avg(first.map((a) => a.overall))} 分）</p>
     <p>${dims.map((d) => `${names[d]} ${avg(recent.map((a) => a.scores?.[d]))}`).join(" · ")}</p>
     <p><b>最常出现的问题（最近 30 次）</b></p>
-    <ol>${top.map(([k, n]) => `<li><b>${CAT[k] || k}</b>（${n} 次）：${tips[k] || ""}</li>`).join("") || "<li>暂无</li>"}</ol>
+    <ol>${top.map(([k, n]) => `<li><b>${esc(CAT[k] || k)}</b>（${n} 次）：${esc(tips[k])}</li>`).join("") || "<li>暂无</li>"}</ol>
     <p><b>最近记录</b></p>
-    <ul>${all.slice(-8).reverse().map((a) => `<li>${new Date(a.ts).toLocaleString()} · <b>${a.overall}</b> 分 · ${a.text.slice(0, 60)}</li>`).join("")}</ul>`;
+    <ul>${all.slice(-8).reverse().map((a) => `<li>${new Date(a.ts).toLocaleString()} · <b>${esc(a.overall)}</b> 分 · ${esc(String(a.text || "").slice(0, 60))}</li>`).join("")}</ul>`;
 }
 report();
 
