@@ -353,7 +353,10 @@
       const tr = await getTranslator();
       if (!tr || current !== me || me.llmTranslated) return;
       const out = await tr.translate(me.text);
-      if (current === me) me.localTranslation = out;
+      if (current !== me) return;
+      me.localTranslation = out;
+      // AI 已经失败/离线、而本地翻译比较晚才好：补上后备译文
+      if (!me.loading && !me.translation && (me.error || me.offline)) { me.translation = out; render(); }
     } catch (e) { console.warn("[ft:content] local translate failed", e); }
   }
 
