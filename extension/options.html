@@ -62,11 +62,11 @@ details{margin-top:20px;border-top:1px dashed #ddd;padding-top:8px} summary{curs
 <section id="tab-card">
   <label>翻譯引擎</label>
   <select id="trEngine">
-    <option value="local-1.8b">本地模型（HY-MT 1.8B）— 最快、免費（推薦）</option>
-    <option value="local-7b">本地模型（Hunyuan-MT 7B）— 較慢，術語會附英文</option>
-    <option value="llm">大模型（基本頁選的 OpenAI / Claude）</option>
+    <option value="llm">AI 翻譯（基本頁選的 OpenAI / Claude）— 推薦，擴充功能可獨立使用</option>
+    <option value="local-1.8b">本地模型（HY-MT 1.8B）— 免費，需另開「課堂逐字稿」App</option>
+    <option value="local-7b">本地模型（Hunyuan-MT 7B）— 較慢，需另開「課堂逐字稿」App</option>
   </select>
-  <p class="hint">本地模型需先啟動「課堂逐字稿」App（lecture-transcriber 資料夾執行 npm start）。</p>
+  <p class="hint">選本地模型時，若「課堂逐字稿」App 沒有開著，會自動改用 AI 翻譯。</p>
   <label>生詞門檻：詞頻排名超過多少算生詞</label>
   <input id="vocabThreshold" type="number" step="1000" min="1000">
   <p class="hint">托福 100 分建議 8000；標太多就調高，標太少就調低。</p>

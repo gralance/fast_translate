@@ -256,7 +256,14 @@ async function analyzeLocal(text, s) {
 // 各区块的执行函数：({text, s, local, signal}) → data；local 是 Promise<本地分析>
 const sectionRunners = {
   async tr({ text, s, signal }) {
-    if (LOCAL_MODELS[s.trEngine]) return { text: await localServerTranslate(text, LOCAL_MODELS[s.trEngine], signal) };
+    if (LOCAL_MODELS[s.trEngine]) {
+      try { return { text: await localServerTranslate(text, LOCAL_MODELS[s.trEngine], signal) }; }
+      catch (e) {
+        // 扩展要能独立运作：本地 App 没开或出错时，有 key 就直接改用大模型
+        if (signal.aborted || !(s.provider === "claude" ? s.anthropicKey : s.openaiKey)) throw e;
+        console.warn(LOG, "local translate unavailable, using LLM:", errText(e));
+      }
+    }
     // max_tokens 依长度设上限（中文约 2–3 token/英文词），避免偶发的冗长输出拉高 P90
     const maxTokens = Math.min(1024, 40 + text.split(/\s+/).length * 4);
     return { text: cleanTranslation(await llmText(s, TR_SYSTEM, text, { signal, maxTokens })) };
