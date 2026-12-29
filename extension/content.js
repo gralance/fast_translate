@@ -181,7 +181,7 @@
             </div>`).join("")}
         ${c.phrases.map((p) => `<div class="w"><b>${esc(p.text)}</b> <span class="spk" data-say="${esc(p.text)}">🔊</span> ${esc(p.meaning)}</div>`).join("")}
       </div>` : ""}
-      ${c.loading ? `<div class="muted" style="margin-top:6px"><span class="spin"></span> AI 正在补充语境解说与例句…</div>` : ""}`;
+      ${c.loading ? `<div class="muted" style="margin-top:6px"><span class="spin"></span> AI 分析中（翻译、音标、连音、生词）…</div>` : ""}`;
 
     card.querySelector(".play").onclick = () => speak(c.text);
     card.querySelector(".stop").onclick = () => port?.postMessage({ type: "stop" });
@@ -233,6 +233,25 @@
     else c.words.push(ev);
   }
 
+  function applyLocal(me) {
+    const d = me.localData; if (!d) return;
+    if (!me.ipa) me.ipa = d.ipa;
+    if (!me.linking.length) { me.linking = d.linking; me.linkLocal = true; }
+    for (const w of d.words) if (!me.words.some((x) => x.lemma === w.lemma)) me.words.push(w);
+    if (!me.translation && me.localTranslation) me.translation = me.localTranslation;
+  }
+  function applyAI(me) {
+    for (const ev of me.pending) {
+      if (ev.type === "translation") { me.translation = ev.text; me.llmTranslated = true; }
+      else if (ev.type === "ipa") me.ipa = ev;
+      else if (ev.type === "linking") me.linking.push(ev);
+      else if (ev.type === "word") mergeWord(me, ev);
+      else if (ev.type === "phrase") me.phrases.push(ev);
+    }
+    me.pending = [];
+    if (!me.translation && me.localTranslation) me.translation = me.localTranslation;
+  }
+
   async function trigger() {
     const sel = getSelection();
     const text = sel?.toString().replace(/\s+/g, " ").trim();
@@ -242,7 +261,7 @@
     close();
     const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : { left: 20, bottom: 20, top: 20 };
     current = { text, rate: 1, translation: "", ipa: null, linking: [], linkLocal: false, words: [], phrases: [],
-      loading: true, status: "", error: "", rec: null, score: null };
+      loading: true, status: "", error: "", rec: null, score: null, pending: [], localData: null, localTranslation: "" };
     const me = current;
     position(rect);
     render();
@@ -250,28 +269,18 @@
     port = chrome.runtime.connect({ name: "ft" });
     port.onMessage.addListener((m) => {
       if (current !== me) return;
-      if (m.type === "local") {
-        const d = m.data;
-        if (!me.aiIpa) me.ipa = d.ipa;
-        if (!me.aiLinking) { me.linking = d.linking; me.linkLocal = true; }
-        for (const w of d.words) if (!me.words.some((x) => x.lemma === w.lemma)) me.words.push(w);
-        if (!me.status) me.status = `本地 ${Math.round(performance.now() - t0)} ms`;
-      } else if (m.type === "event") {
-        const ev = m.ev;
-        if (ev.type === "translation") { me.translation = ev.text; me.llmTranslated = true; }
-        else if (ev.type === "ipa") { me.ipa = ev; me.aiIpa = true; }
-        else if (ev.type === "linking") {
-          if (!me.aiLinking) { me.linking = []; me.aiLinking = true; me.linkLocal = false; }
-          me.linking.push(ev);
-        } else if (ev.type === "word") mergeWord(me, ev);
-        else if (ev.type === "phrase") me.phrases.push(ev);
-      } else if (m.type === "done") {
+      // 不逐步显示：本地结果与 AI 事件都先暂存，AI 全部完成后一次显示；AI 失败或离线才用本地结果
+      if (m.type === "local") { me.localData = m.data; return; }
+      if (m.type === "event") { me.pending.push(m.ev); return; }
+      if (m.type === "done") {
+        applyAI(me);
         me.loading = false;
         me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
-      } else if (m.type === "offline") {
-        me.loading = false; me.offline = true;
-      } else if (m.type === "error") {
-        me.loading = false; me.error = m.message;
+      } else if (m.type === "offline" || m.type === "error") {
+        if (me.pending.length) applyAI(me); // 已收到的部分仍可用
+        applyLocal(me);
+        me.loading = false;
+        if (m.type === "offline") me.offline = true; else me.error = m.message;
       } else if (m.type === "speaking") {
         me.status = m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
         if (m.warn && navigator.onLine) me.error = m.warn;
@@ -291,11 +300,7 @@
       const tr = await getTranslator();
       if (tr && current === me && !me.llmTranslated) {
         const out = await tr.translate(text);
-        if (current === me && !me.llmTranslated) {
-          me.translation = out;
-          me.status = `本地 ${Math.round(performance.now() - t0)} ms`;
-          render();
-        }
+        if (current === me) me.localTranslation = out; // 只当后备，不先显示
       }
     } catch {}
   }
