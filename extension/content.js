@@ -56,21 +56,50 @@
   .tag.local{background:#eee;color:#666}
   .w{margin:6px 0} .w b{font-size:15px} .spk{cursor:pointer;margin-left:4px}
   .err{color:#cf222e;font-size:13px}
+  .src .wd{cursor:pointer;border-radius:3px}.src .wd:hover{background:rgba(9,105,218,.15)}
   .score{background:#f6f8fa;border-radius:8px;padding:8px 10px;margin-top:6px}
   .big{font-size:28px;font-weight:700;margin-right:10px}
   .bars span{display:inline-block;margin-right:10px;font-size:12px}
   .bad{color:#cf222e} .good{color:#1a7f37}
   .spin{display:inline-block;width:10px;height:10px;border:2px solid #0969da;border-right-color:transparent;border-radius:50%;animation:r .7s linear infinite;vertical-align:-1px}
-  @keyframes r{to{transform:rotate(360deg)}}`;
+  @keyframes r{to{transform:rotate(360deg)}}
+  .dot{position:fixed;z-index:2147483647;width:14px;height:14px;border-radius:50%;background:#0969da;
+    box-shadow:0 1px 4px rgba(0,0,0,.35),0 0 0 2px #fff;cursor:pointer;transition:transform .1s}
+  .dot:hover{transform:scale(1.35)}`;
 
   function ensureHost() {
     if (host?.isConnected) return;
     host = document.createElement("fast-translate-root");
     root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = `<style>${CSS}</style><div class="card" hidden></div>`;
+    root.innerHTML = `<style>${CSS}</style><div class="card" hidden></div><div class="dot" hidden title="FastTranslate"></div>`;
     document.documentElement.appendChild(host);
     root.querySelector(".card").addEventListener("mousedown", (e) => e.stopPropagation());
+    const dot = root.querySelector(".dot");
+    dot.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); }); // 保留选取
+    dot.addEventListener("click", () => { dot.hidden = true; trigger(); });
   }
+
+  // ---------- 选取后出现小圆点，点一下打开卡片 ----------
+  const hideDot = () => { if (root) root.querySelector(".dot").hidden = true; };
+  document.addEventListener("mouseup", (e) => {
+    if (host && e.composedPath().includes(host)) return;
+    setTimeout(() => {
+      const sel = getSelection();
+      const text = sel?.toString().trim();
+      if (!text || !/[A-Za-z]/.test(text) || !sel.rangeCount) return hideDot();
+      const rects = sel.getRangeAt(0).getClientRects();
+      const r = rects[rects.length - 1] || sel.getRangeAt(0).getBoundingClientRect();
+      if (!r || (!r.width && !r.height)) return hideDot();
+      ensureHost();
+      const dot = root.querySelector(".dot");
+      dot.style.left = Math.min(r.right + 4, innerWidth - 20) + "px";
+      dot.style.top = Math.max(4, r.top - 12) + "px";
+      dot.hidden = false;
+    }, 10);
+  }, true);
+  document.addEventListener("mousedown", (e) => { if (!host || !e.composedPath().includes(host)) hideDot(); }, true);
+  document.addEventListener("keydown", hideDot, true);
+  addEventListener("scroll", hideDot, true);
 
   function close() {
     if (!current) return;
@@ -88,8 +117,10 @@
 
   function scoreHtml(c) {
     if (c.rec === "recording") return `<div class="score"><span class="spin" style="border-color:#cf222e;border-right-color:transparent"></span> 录音中… 念完后按「⏹ 结束跟读」</div>`;
+    if (c.rec === "starting") return `<div class="score"><span class="spin"></span> 正在启动麦克风…</div>`;
     if (c.rec === "scoring") return `<div class="score"><span class="spin"></span> 正在评分…</div>`;
-    if (c.rec === "error") return `<div class="score err">${esc(c.recError)}</div>`;
+    if (c.rec === "error") return `<div class="score err">${esc(c.recError)}
+      <div style="margin-top:6px"><button class="btn myrec">▶ 我的录音</button></div></div>`;
     const r = c.score;
     if (!r) return "";
     const s = r.scores || {};
@@ -157,12 +188,29 @@
     card.querySelector(".x").onclick = close;
     card.querySelector(".shadow").onclick = () => {
       if (c.rec === "recording") port.postMessage({ type: "rec-stop", text: c.text, ref: { ...(c.ipa || {}), linking: c.linking } });
-      else { c.score = null; port.postMessage({ type: "rec-start" }); }
+      else if (c.rec !== "starting" && c.rec !== "scoring") {
+        c.score = null; c.rec = "starting"; render();
+        port.postMessage({ type: "rec-start" });
+        setTimeout(() => { if (current === c && c.rec === "starting") {
+          c.rec = "error"; c.recError = "麦克风没有回应：请到设定页按「授权麦克风」，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已允许 Chrome。"; render(); } }, 8000);
+      }
     };
     card.querySelector(".myrec")?.addEventListener("click", () => port.postMessage({ type: "rec-play" }));
     card.querySelector(".ref")?.addEventListener("click", () => speak(c.text));
     card.querySelectorAll(".rate").forEach((b) => (b.onclick = () => { c.rate = +b.dataset.r; render(); speak(c.text); }));
     card.querySelectorAll(".lk").forEach((el) => (el.onclick = () => speak(c.linking[+el.dataset.i].span)));
+    // 原文每个单词都可单独点读
+    const walker = document.createTreeWalker(card.querySelector(".src"), NodeFilter.SHOW_TEXT);
+    const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const n of nodes) {
+      const frag = document.createDocumentFragment();
+      for (const part of n.textContent.split(/([A-Za-z]+(?:['’][A-Za-z]+)*)/)) {
+        if (/^[A-Za-z]/.test(part)) { const sp = document.createElement("span"); sp.className = "wd"; sp.textContent = part; frag.append(sp); }
+        else if (part) frag.append(part);
+      }
+      n.replaceWith(frag);
+    }
+    card.querySelectorAll(".src .wd").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); speak(el.textContent, 0.85); }));
     card.querySelectorAll(".src u").forEach((el) => (el.onclick = () => speak(el.textContent)));
     card.querySelectorAll("[data-w]").forEach((el) => (el.onclick = () => { const w = c.words[+el.dataset.w]; speak(w.lemma || w.word, 0.85); }));
     card.querySelectorAll("[data-say]").forEach((el) => (el.onclick = () => speak(el.dataset.say)));
@@ -253,6 +301,6 @@
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) trigger();
+    if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) { hideDot(); trigger(); }
   });
 })();

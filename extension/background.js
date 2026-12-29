@@ -363,31 +363,37 @@ async function evaluate(text, ref, wavB64) {
   const s = await getSettings();
   if (!s.openaiKey) throw new Error("跟读评分需要 OpenAI API Key（Claude 目前不支持音频输入）");
   const hint = [
+    "附上的音频就是学生朗读下面这段参考文本的录音，请直接听这段音频并评分，只输出 JSON。",
     `参考文本：${text}`,
     ref.standard && `参考美式音标：/${ref.standard}/`,
     ref.linked && `预期连读：/${ref.linked}/`,
     ref.linking?.length && `连音点：${ref.linking.map((l) => `${l.span}（${l.rule}）`).join("、")}`,
   ].filter(Boolean).join("\n");
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
-    body: JSON.stringify({
-      model: s.evalModel,
-      modalities: ["text"],
-      messages: [
-        { role: "system", content: EVAL_PROMPT },
-        { role: "user", content: [
-          { type: "text", text: hint },
-          { type: "input_audio", input_audio: { data: wavB64, format: "wav" } },
-        ] },
-      ],
-    }),
-  });
-  if (!res.ok) throw new Error(`评分失败 ${res.status}: ${(await res.text()).slice(0, 300)}`);
-  const content = (await res.json()).choices?.[0]?.message?.content || "";
-  const m = content.match(/\{[\s\S]*\}/);
-  if (!m) throw new Error("评分结果格式错误：" + content.slice(0, 200));
-  return JSON.parse(m[0]);
+  let last = "";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${s.openaiKey}` },
+      body: JSON.stringify({
+        model: s.evalModel,
+        modalities: ["text"],
+        messages: [
+          { role: "system", content: EVAL_PROMPT },
+          { role: "user", content: [
+            { type: "input_audio", input_audio: { data: wavB64, format: "wav" } },
+            { type: "text", text: hint },
+          ] },
+        ],
+      }),
+    });
+    if (!res.ok) throw new Error(`评分失败 ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    last = (await res.json()).choices?.[0]?.message?.content || "";
+    const m = last.match(/\{[\s\S]*\}/);
+    if (m) { try { return JSON.parse(m[0]); } catch {} }
+  }
+  const e = new Error("模型说没有听到录音：" + last.slice(0, 120));
+  e.noAudio = true;
+  throw e;
 }
 
 // ---------------- 与 content script 通信 ----------------
@@ -430,20 +436,28 @@ chrome.runtime.onConnect.addListener((port) => {
         post(offline ? { type: "offline" } : { type: "error", message: String(e.message || e) });
       }
     } else if (msg.type === "rec-start") {
-      await ensureOffscreen();
-      const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-start" });
-      post({ type: "rec", state: r.ok ? "recording" : "error", error: r.error });
+      try {
+        await ensureOffscreen();
+        const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-start" });
+        post({ type: "rec", state: r?.ok ? "recording" : "error", error: r?.error || (r ? undefined : "录音模块没有回应") });
+      } catch (e) { post({ type: "rec", state: "error", error: "无法启动录音：" + (e.message || e) }); }
     } else if (msg.type === "rec-stop") {
-      const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" });
-      if (!r.ok) return post({ type: "rec", state: "error", error: r.error });
-      if (r.seconds < 0.5) return post({ type: "rec", state: "error", error: "没有录到声音，请靠近麦克风再试一次" });
+      const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }).catch((e) => ({ ok: false, error: String(e.message || e) }));
+      if (!r?.ok) return post({ type: "rec", state: "error", error: r?.error || "录音模块没有回应" });
+      if (r.seconds < 0.5) return post({ type: "rec", state: "error", error: r.rawSeconds < 0.5
+        ? `录音模块没有收到任何音频（录到 ${r.rawSeconds.toFixed(1)} 秒，AudioContext：${r.ctxState}）。请重新载入扩展再试。`
+        : r.peak < 0.002
+          ? `录到 ${r.rawSeconds.toFixed(1)} 秒但几乎全是静音（峰值 ${r.peak.toFixed(4)}）：Chrome 可能用了错误的麦克风，或 macOS 没允许 Chrome 使用麦克风。`
+          : `声音太短（${r.seconds.toFixed(1)} 秒，峰值 ${r.peak.toFixed(3)}），请念完整句再按结束。` });
       post({ type: "rec", state: "scoring" });
       try {
+        console.log("[FT] rec", { seconds: r.seconds, raw: r.rawSeconds, peak: r.peak, ctx: r.ctxState, kb: Math.round(r.b64.length * 0.75 / 1024) });
         const result = await evaluate(msg.text, msg.ref || {}, r.b64);
         post({ type: "score", result });
         FTStore.put("attempts", null, { ts: Date.now(), text: msg.text, overall: result.overall, scores: result.scores, patterns: result.patterns || [] });
       } catch (e) {
-        post({ type: "rec", state: "error", error: String(e.message || e) });
+        const info = ` （录音 ${r.seconds.toFixed(1)} 秒，峰值 ${r.peak?.toFixed(3)}，可按「▶ 我的录音」确认有没有声音）`;
+        post({ type: "rec", state: "error", error: String(e.message || e) + (e.noAudio ? info : "") });
       }
     } else if (msg.type === "rec-stop-silent") {
       chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }).catch(() => {});

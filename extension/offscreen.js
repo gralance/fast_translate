@@ -151,7 +151,7 @@ function playEntry(entry) {
 
 // ---------------- 跟读录音 ----------------
 let rec = null;
-let lastRec = null; // Float32Array @16k
+let lastRec = null, lastRate = 16000; // Float32Array + 实际采样率
 const REC_RATE = 16000;
 
 async function startRec() {
@@ -167,7 +167,9 @@ async function startRec() {
   proc.onaudioprocess = (e) => bufs.push(new Float32Array(e.inputBuffer.getChannelData(0)));
   src.connect(proc);
   proc.connect(c.destination);
-  rec = { stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
+  // offscreen 没有用户手势，AudioContext 可能处于 suspended，onaudioprocess 就不会触发
+  if (c.state !== "running") await c.resume().catch(() => {});
+  rec = { rate: c.sampleRate, stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
 }
 
 function wavB64(f32, rate) {
@@ -192,16 +194,20 @@ function stopRec() {
   rec.proc.disconnect();
   rec.stream.getTracks().forEach((t) => t.stop());
   rec.c.close();
+  const ctxState = rec.c.state, rate = rec.rate || REC_RATE;
   let f = concatF32(rec.bufs);
   rec = null;
-  // 去掉前后静音
-  const th = 0.015;
+  const rawSeconds = f.length / rate;
+  let peak = 0;
+  for (let i = 0; i < f.length; i++) peak = Math.max(peak, Math.abs(f[i]));
+  // 去掉前后静音（门槛随音量调整，避免小声时整段被切掉）
+  const th = Math.min(0.015, peak * 0.1);
   let a = 0, b = f.length - 1;
   while (a < f.length && Math.abs(f[a]) < th) a++;
   while (b > a && Math.abs(f[b]) < th) b--;
-  f = f.slice(Math.max(0, a - 1600), Math.min(f.length, b + 3200));
-  lastRec = f;
-  return { b64: wavB64(f, REC_RATE), seconds: f.length / REC_RATE };
+  f = f.slice(Math.max(0, a - rate / 10), Math.min(f.length, b + rate / 5));
+  lastRec = f; lastRate = rate;
+  return { b64: wavB64(f, rate), seconds: f.length / rate, rawSeconds, peak, ctxState };
 }
 
 // ---------------- 消息 ----------------
@@ -240,7 +246,7 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
       case "rec-play":
         if (!lastRec) return { ok: false, error: "还没有录音" };
         stopAll();
-        schedule(lastRec, REC_RATE);
+        schedule(lastRec, lastRate);
         return { ok: true };
       default:
         stopAll();
