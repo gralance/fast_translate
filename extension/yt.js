@@ -113,6 +113,7 @@
 
   function reset(v) {
     st.vid = v; st.key = null; st.sents = []; st.zh = []; st.last = -2;
+    errMsg = ""; // 上一部影片的错误不要带到新影片
     if (box) box.hidden = true;
     document.documentElement.classList.remove("ft-yt-on");
   }
