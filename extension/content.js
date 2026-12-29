@@ -1,23 +1,10 @@
-// FastTranslate content script：取得选取文字、本地即时翻译、显示卡片（Shadow DOM）、跟读评分
+// FastTranslate content script（日志前缀 [ft:content]）：取得选取文字、本地即时翻译、显示卡片（Shadow DOM）、跟读评分
 (() => {
   if (window.__fastTranslate) return;
   window.__fastTranslate = true;
 
-  // ---------- 本地翻译（Chrome Translator API，固定 en → zh-Hant，离线可用） ----------
-  let translatorP = null;
-  function getTranslator() {
-    if (translatorP) return translatorP;
-    translatorP = (async () => {
-      if (!("Translator" in self)) return null;
-      const opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
-      const avail = await Translator.availability(opts);
-      if (avail === "unavailable") return null;
-      if (avail !== "available" && !navigator.userActivation?.isActive) return null;
-      return Translator.create(opts);
-    })().catch(() => null);
-    translatorP.then((t) => { if (!t) translatorP = null; });
-    return translatorP;
-  }
+  // 本地翻译（Chrome Translator API，en → zh-Hant，离线可用）：与双语对照共用 lib/bitrans.js
+  const { getTranslator } = FTBi;
   getTranslator();
 
   // 选取文字时预热（启动本地词典）
@@ -31,7 +18,7 @@
 
   // ---------- UI ----------
   let host, root, port, current;
-  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const esc = FTUtil.escapeHtml;
   const NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
 
   const CSS = `
@@ -142,38 +129,45 @@
     </div>`;
   }
 
-  function render() {
-    const c = current;
-    const card = root.querySelector(".card");
-    let srcHtml = esc(c.text);
+  // 原文：把多词的连音片段用 <u> 标出（只标第一次出现）
+  function sourceHtml(c) {
+    let html = esc(c.text);
     for (const l of c.linking) {
       const e = esc(l.span);
-      if (e && e.includes(" ") && srcHtml.includes(e) && !srcHtml.includes(`>${e}</u>`))
-        srcHtml = srcHtml.replace(e, () => `<u>${e}</u>`); // 函数形式：避免 $& 等特殊替换符
+      if (e && e.includes(" ") && html.includes(e) && !html.includes(`>${e}</u>`))
+        html = html.replace(e, () => `<u>${e}</u>`); // 函数形式：避免 $& 等特殊替换符
     }
-    card.innerHTML = `
-      <div class="bar">
+    return html;
+  }
+
+  function toolbarHtml(c) {
+    const recording = c.rec === "recording";
+    return `<div class="bar">
         <button class="btn play">🔊 朗读</button>
         <button class="btn rate ${c.rate === 0.75 ? "on" : ""}" data-r="0.75">0.75x</button>
         <button class="btn rate ${c.rate === 1 ? "on" : ""}" data-r="1">1x</button>
         <button class="btn stop">⏹</button>
-        <button class="btn shadow ${c.rec === "recording" ? "rec" : ""}">${c.rec === "recording" ? "⏹ 结束跟读" : "🎙 跟读评分"}</button>
+        <button class="btn shadow ${recording ? "rec" : ""}">${recording ? "⏹ 结束跟读" : "🎙 跟读评分"}</button>
         <span class="muted">${esc(c.status)}</span>
         <button class="btn x">✕</button>
-      </div>
-      ${scoreHtml(c)}
-      <div class="tr" style="margin-top:6px">${esc(c.translation) || '<span class="muted">翻译中…</span>'}</div>
-      ${c.error ? `<div class="err">${esc(c.error)}</div>` : ""}
-      ${c.offline ? `<div class="muted">⚡ 离线模式：显示本地词典与连音规则的结果</div>` : ""}
-      <div class="sec"><div class="h">原文 · 连音 ${c.linkLocal ? '<span class="tag local">本地规则</span>' : c.linking.length ? '<span class="tag">AI 校正</span>' : ""}</div>
-        <div class="src">${srcHtml}</div>
+      </div>`;
+  }
+
+  function linkingSectionHtml(c) {
+    const tag = c.linkLocal ? '<span class="tag local">本地规则</span>' : c.linking.length ? '<span class="tag">AI 校正</span>' : "";
+    return `<div class="sec"><div class="h">原文 · 连音 ${tag}</div>
+        <div class="src">${sourceHtml(c)}</div>
         ${c.ipa ? `<div class="ipa muted" style="margin-top:4px">标准：/${esc(c.ipa.standard)}/</div>
                    <div class="ipa">连读：/${esc(c.ipa.linked)}/</div>` : ""}
         ${c.linking.map((l, i) => `<div class="lk" data-i="${i}">${NUM[i] || i + 1}
             <b>${esc(l.span)}</b> → <span class="ipa">/${esc(l.ipa)}/</span> <span class="tag">${esc(l.rule)}</span>
             <span class="muted">${esc(l.note)}</span> <span class="spk">🔊</span></div>`).join("")}
-      </div>
-      ${c.words.length || c.phrases.length ? `<div class="sec"><div class="h">生词</div>
+      </div>`;
+  }
+
+  function vocabSectionHtml(c) {
+    if (!c.words.length && !c.phrases.length) return "";
+    return `<div class="sec"><div class="h">生词</div>
         ${c.words.map((w, i) => `<div class="w"><b>${esc(w.lemma || w.word)}</b>
             <span class="ipa">/${esc(w.ipa)}/</span><span class="spk" data-w="${i}">🔊</span>
             <span class="muted">${esc(w.pos)}</span> ${esc(w.meaning)}
@@ -181,27 +175,24 @@
             ${w.example ? `<div>例：${esc(w.example)} <span class="spk" data-say="${esc(w.example)}">🔊</span></div><div class="muted">${esc(w.example_zh)}</div>` : ""}
             </div>`).join("")}
         ${c.phrases.map((p) => `<div class="w"><b>${esc(p.text)}</b> <span class="spk" data-say="${esc(p.text)}">🔊</span> ${esc(p.meaning)}</div>`).join("")}
-      </div>` : ""}
-      ${c.loading ? `<div class="muted" style="margin-top:6px"><span class="spin"></span> AI 分析中（翻译、音标、连音、生词）…</div>` : ""}`;
+      </div>`;
+  }
 
-    card.querySelector(".play").onclick = () => speak(c.text);
-    card.querySelector(".stop").onclick = () => port?.postMessage({ type: "stop" });
-    card.querySelector(".x").onclick = close;
-    card.querySelector(".shadow").onclick = () => {
-      if (c.rec === "recording") port?.postMessage({ type: "rec-stop", text: c.text, ref: { ...(c.ipa || {}), linking: c.linking } });
-      else if (c.rec !== "starting" && c.rec !== "scoring") {
-        c.score = null; c.rec = "starting"; render();
-        port?.postMessage({ type: "rec-start" });
-        setTimeout(() => { if (current === c && c.rec === "starting") {
-          c.rec = "error"; c.recError = "麦克风没有回应：请到设定页按「授权麦克风」，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已允许 Chrome。"; render(); } }, 15000); // 蓝牙耳机切换到通话模式可能要好几秒
-      }
-    };
-    card.querySelector(".myrec")?.addEventListener("click", () => port?.postMessage({ type: "rec-play" }));
-    card.querySelector(".ref")?.addEventListener("click", () => speak(c.text));
-    card.querySelectorAll(".rate").forEach((b) => (b.onclick = () => { c.rate = +b.dataset.r; render(); speak(c.text); }));
-    card.querySelectorAll(".lk").forEach((el) => (el.onclick = () => speak(c.linking[+el.dataset.i].span)));
-    // 原文每个单词都可单独点读
-    const walker = document.createTreeWalker(card.querySelector(".src"), NodeFilter.SHOW_TEXT);
+  function cardHtml(c) {
+    return `
+      ${toolbarHtml(c)}
+      ${scoreHtml(c)}
+      <div class="tr" style="margin-top:6px">${esc(c.translation) || '<span class="muted">翻译中…</span>'}</div>
+      ${c.error ? `<div class="err">${esc(c.error)}</div>` : ""}
+      ${c.offline ? `<div class="muted">⚡ 离线模式：显示本地词典与连音规则的结果</div>` : ""}
+      ${linkingSectionHtml(c)}
+      ${vocabSectionHtml(c)}
+      ${c.loading ? `<div class="muted" style="margin-top:6px"><span class="spin"></span> AI 分析中（翻译、音标、连音、生词）…</div>` : ""}`;
+  }
+
+  // 原文每个单词包成 <span class="wd">，可单独点读
+  function wrapWordsForPlayback(srcEl) {
+    const walker = document.createTreeWalker(srcEl, NodeFilter.SHOW_TEXT);
     const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
     for (const n of nodes) {
       const frag = document.createDocumentFragment();
@@ -211,10 +202,47 @@
       }
       n.replaceWith(frag);
     }
-    card.querySelectorAll(".src .wd").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); speak(el.textContent, 0.85); }));
-    card.querySelectorAll(".src u").forEach((el) => (el.onclick = () => speak(el.textContent)));
-    card.querySelectorAll("[data-w]").forEach((el) => (el.onclick = () => { const w = c.words[+el.dataset.w]; speak(w.lemma || w.word, 0.85); }));
-    card.querySelectorAll("[data-say]").forEach((el) => (el.onclick = () => speak(el.dataset.say)));
+  }
+
+  const MIC_TIMEOUT_MS = 15000; // 蓝牙耳机切换到通话模式可能要好几秒
+  function toggleShadowing(c) {
+    if (c.rec === "recording") {
+      port?.postMessage({ type: "rec-stop", text: c.text, ref: { ...(c.ipa || {}), linking: c.linking } });
+      return;
+    }
+    if (c.rec === "starting" || c.rec === "scoring") return;
+    c.score = null; c.rec = "starting"; render();
+    port?.postMessage({ type: "rec-start" });
+    setTimeout(() => {
+      if (current !== c || c.rec !== "starting") return;
+      c.rec = "error";
+      c.recError = "麦克风没有回应：请到设定页按「授权麦克风」，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已允许 Chrome。";
+      render();
+    }, MIC_TIMEOUT_MS);
+  }
+
+  function bindCardEvents(card, c) {
+    const on = (sel, fn) => card.querySelectorAll(sel).forEach((el) => (el.onclick = (e) => fn(el, e)));
+    on(".play", () => speak(c.text));
+    on(".stop", () => port?.postMessage({ type: "stop" }));
+    on(".x", close);
+    on(".shadow", () => toggleShadowing(c));
+    on(".myrec", () => port?.postMessage({ type: "rec-play" }));
+    on(".ref", () => speak(c.text));
+    on(".rate", (el) => { c.rate = +el.dataset.r; render(); speak(c.text); });
+    on(".lk", (el) => speak(c.linking[+el.dataset.i].span));
+    on(".src .wd", (el, e) => { e.stopPropagation(); speak(el.textContent, 0.85); });
+    on(".src u", (el) => speak(el.textContent));
+    on("[data-w]", (el) => { const w = c.words[+el.dataset.w]; speak(w.lemma || w.word, 0.85); });
+    on("[data-say]", (el) => speak(el.dataset.say));
+  }
+
+  function render() {
+    const c = current;
+    const card = root.querySelector(".card");
+    card.innerHTML = cardHtml(c);
+    wrapWordsForPlayback(card.querySelector(".src"));
+    bindCardEvents(card, c);
   }
 
   function position(rect) {
@@ -253,6 +281,82 @@
     if (!me.translation && me.localTranslation) me.translation = me.localTranslation;
   }
 
+  function newCardState(text) {
+    return { text, rate: 1, translation: "", ipa: null, linking: [], linkLocal: false, words: [], phrases: [],
+      loading: true, status: "", error: "", rec: null, score: null, pending: [], localData: null, localTranslation: "" };
+  }
+
+  const isRecBusy = (me) => me.rec === "recording" || me.rec === "starting" || me.rec === "scoring";
+
+  // background → 卡片的讯息。不逐步显示：本地结果与 AI 事件都先暂存，AI 全部完成后一次显示；AI 失败或离线才用本地结果
+  function handlePortMessage(me, m, t0) {
+    switch (m.type) {
+      case "local": me.localData = m.data; return;
+      case "event": me.pending.push(m.ev); return;
+      case "done":
+        applyAI(me);
+        me.loading = false;
+        me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
+        break;
+      case "offline":
+      case "error":
+        if (me.pending.length) applyAI(me); // 已收到的部分仍可用
+        applyLocal(me);
+        me.loading = false;
+        if (m.type === "offline") me.offline = true; else me.error = m.message;
+        break;
+      case "speaking":
+        me.status = m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
+        if (m.warn && navigator.onLine) me.error = m.warn;
+        break;
+      case "rec":
+        me.rec = m.state;
+        me.recError = m.error === "MIC_DENIED"
+          ? "尚未授权麦克风：请点扩展图标打开设定页，按「授权麦克风」后再试。"
+          : m.error;
+        break;
+      case "score":
+        me.rec = null; me.score = m.result;
+        break;
+      default:
+        console.warn("[ft:content] unknown port message", m.type);
+        return;
+    }
+    render();
+  }
+
+  // service worker 被回收或崩溃：别让卡片一直转圈
+  function handlePortDisconnect(me) {
+    port = null;
+    if (me.loading) { applyLocal(me); me.loading = false; me.error = "与扩展背景程序的连线中断，请再试一次。"; }
+    if (isRecBusy(me)) { me.rec = "error"; me.recError = "连线中断，请再试一次。"; }
+    render();
+  }
+
+  // 回传是否连线成功
+  function connectPort(me, t0) {
+    try { port = chrome.runtime.connect({ name: "ft" }); }
+    catch (e) { // 扩展已重新载入：旧 content script 无法再连线
+      console.warn("[ft:content] connect failed", e);
+      me.loading = false; me.error = "FastTranslate 已更新，请重新整理此页后再试。";
+      render();
+      return false;
+    }
+    port.onDisconnect.addListener(() => { if (current === me) handlePortDisconnect(me); });
+    port.onMessage.addListener((m) => { if (current === me) handlePortMessage(me, m, t0); });
+    return true;
+  }
+
+  // Chrome 内建翻译：只当 AI 失败时的后备，不先显示
+  async function fetchLocalTranslation(me) {
+    try {
+      const tr = await getTranslator();
+      if (!tr || current !== me || me.llmTranslated) return;
+      const out = await tr.translate(me.text);
+      if (current === me) me.localTranslation = out;
+    } catch (e) { console.warn("[ft:content] local translate failed", e); }
+  }
+
   async function trigger() {
     const sel = getSelection();
     const text = sel?.toString().replace(/\s+/g, " ").trim();
@@ -261,62 +365,12 @@
     ensureHost();
     close();
     const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : { left: 20, bottom: 20, top: 20 };
-    current = { text, rate: 1, translation: "", ipa: null, linking: [], linkLocal: false, words: [], phrases: [],
-      loading: true, status: "", error: "", rec: null, score: null, pending: [], localData: null, localTranslation: "" };
-    const me = current;
+    const me = (current = newCardState(text));
     position(rect);
     render();
-
-    try { port = chrome.runtime.connect({ name: "ft" }); }
-    catch (e) { // 扩展已重新载入：旧 content script 无法再连线
-      me.loading = false; me.error = "FastTranslate 已更新，请重新整理此页后再试。";
-      render();
-      return;
-    }
-    port.onDisconnect.addListener(() => {
-      // service worker 被回收或崩溃：别让卡片一直转圈
-      if (current !== me) return;
-      port = null;
-      if (me.loading) { applyLocal(me); me.loading = false; me.error = "与扩展背景程序的连线中断，请再试一次。"; }
-      if (me.rec === "recording" || me.rec === "starting" || me.rec === "scoring") { me.rec = "error"; me.recError = "连线中断，请再试一次。"; }
-      render();
-    });
-    port.onMessage.addListener((m) => {
-      if (current !== me) return;
-      // 不逐步显示：本地结果与 AI 事件都先暂存，AI 全部完成后一次显示；AI 失败或离线才用本地结果
-      if (m.type === "local") { me.localData = m.data; return; }
-      if (m.type === "event") { me.pending.push(m.ev); return; }
-      if (m.type === "done") {
-        applyAI(me);
-        me.loading = false;
-        me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
-      } else if (m.type === "offline" || m.type === "error") {
-        if (me.pending.length) applyAI(me); // 已收到的部分仍可用
-        applyLocal(me);
-        me.loading = false;
-        if (m.type === "offline") me.offline = true; else me.error = m.message;
-      } else if (m.type === "speaking") {
-        me.status = m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
-        if (m.warn && navigator.onLine) me.error = m.warn;
-      } else if (m.type === "rec") {
-        me.rec = m.state;
-        me.recError = m.error === "MIC_DENIED"
-          ? "尚未授权麦克风：请点扩展图标打开设定页，按「授权麦克风」后再试。"
-          : m.error;
-      } else if (m.type === "score") {
-        me.rec = null; me.score = m.result;
-      }
-      render();
-    });
-    port?.postMessage({ type: "enrich", text });
-
-    try {
-      const tr = await getTranslator();
-      if (tr && current === me && !me.llmTranslated) {
-        const out = await tr.translate(text);
-        if (current === me) me.localTranslation = out; // 只当后备，不先显示
-      }
-    } catch {}
+    if (!connectPort(me, t0)) return;
+    port.postMessage({ type: "enrich", text });
+    await fetchLocalTranslation(me);
   }
 
   chrome.runtime.onMessage.addListener((msg) => {

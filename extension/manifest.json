@@ -26,6 +26,8 @@
         "<all_urls>"
       ],
       "js": [
+        "lib/util.js",
+        "lib/bitrans.js",
         "content.js"
       ],
       "run_at": "document_idle",
