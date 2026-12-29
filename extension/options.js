@@ -1,11 +1,7 @@
-const DEFAULTS = {
-  anthropicKey: "", claudeModel: "claude-haiku-5-5", googleKey: "",
-  voice: "en-US-Neural2-J", provider: "openai", openaiKey: "", openaiModel: "gpt-6-luna",
-  ttsEngine: "auto", openaiTtsModel: "gpt-realtime-2.1-mini", openaiVoice: "marin", level: "TOEFL iBT 100 分（词汇量约 8,000–10,000）", prefetchAudio: true,
-  vocabThreshold: "8000", evalModel: "gpt-audio-1.5", biEngine: "local",
-};
+// 设定页：读写 chrome.storage.local；预设值在 lib/settings.js（FT_DEFAULTS）
+const DEFAULTS = FT_DEFAULTS;
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const esc = FTUtil.escapeHtml;
 chrome.storage.local.get(DEFAULTS, (s) => {
   for (const k in DEFAULTS) {
     const el = $(k);
@@ -32,7 +28,10 @@ $("save2").onclick = () => $("save").click();
 $("test").onclick = async () => {
   await chrome.storage.local.set(collect());
   const port = chrome.runtime.connect({ name: "ft" });
-  port.onMessage.addListener((m) => { $("msg").textContent = m.type === "error" ? m.message : `引擎：${m.engine}`; });
+  port.onMessage.addListener((m) => {
+    $("msg").textContent = m.type === "error" ? m.message : `引擎：${m.engine}`;
+    port.disconnect(); // 测试只需要一个回应
+  });
   port.postMessage({ type: "speak", text: "What do you want to do about it? Let me check it out.", rate: 1 });
 };
 $("dl").onclick = async () => {

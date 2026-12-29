@@ -1,4 +1,4 @@
-// Offscreen：本地词典/连音引擎常驻、音频播放（MP3 / Realtime PCM 串流）、持久音频缓存、跟读录音
+// Offscreen（日志前缀 [ft:offscreen]）：本地词典/连音引擎常驻、音频播放（MP3 / Realtime PCM 串流）、持久音频缓存、跟读录音
 const DICT_URL = chrome.runtime.getURL("data/dict.json");
 const dictReady = FTPhon.load(DICT_URL); // 一启动就载入词典，常驻内存
 
@@ -202,10 +202,7 @@ function wavB64(f32, rate) {
   v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
   w(36, "data"); v.setUint32(40, i16.length * 2, true);
   new Int16Array(buf, 44).set(i16);
-  const bytes = new Uint8Array(buf);
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+  return FTUtil.bytesToBase64(new Uint8Array(buf));
 }
 
 function stopRec() {
@@ -229,6 +226,16 @@ function stopRec() {
   lastRec = f; lastRate = rate;
   return { b64: wavB64(f, rate), seconds: f.length / rate, rawSeconds, peak, ctxState };
 }
+
+// getUserMedia 错误名称 → 给使用者看的讯息（MIC_DENIED 由 content.js 转成授权说明）
+const MIC_ERRORS = {
+  NotAllowedError: "MIC_DENIED",
+  NotFoundError: "找不到麦克风：请确认已接上麦克风或耳机",
+  NotReadableError: "麦克风被其他程序占用（例如 Zoom、FaceTime、课堂逐字稿），请先关闭再试",
+  OverconstrainedError: "选择的麦克风已不存在，请到 Chrome 设定选择其他麦克风",
+  AbortError: "麦克风启动被中断，请再按一次",
+  BuiltInMissing: "找不到 MacBook 内建麦克风（只允许使用内建麦克风）",
+};
 
 // ---------------- 消息 ----------------
 chrome.runtime.onMessage.addListener((msg, _s, send) => {
@@ -260,15 +267,7 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         try { await startRec(); return { ok: true }; }
         catch (e) {
           rec = null;
-          const M = {
-            NotAllowedError: "MIC_DENIED",
-            NotFoundError: "找不到麦克风：请确认已接上麦克风或耳机",
-            NotReadableError: "麦克风被其他程序占用（例如 Zoom、FaceTime、课堂逐字稿），请先关闭再试",
-            OverconstrainedError: "选择的麦克风已不存在，请到 Chrome 设定选择其他麦克风",
-            AbortError: "麦克风启动被中断，请再按一次",
-            BuiltInMissing: "找不到 MacBook 内建麦克风（只允许使用内建麦克风）",
-          };
-          return { ok: false, error: M[e.name] || `${e.name || "Error"}：${e.message || e}` };
+          return { ok: false, error: MIC_ERRORS[e.name] || `${e.name || "Error"}：${e.message || e}` };
         }
       case "rec-stop": {
         const r = stopRec();
@@ -279,10 +278,17 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         stopAll();
         schedule(lastRec, lastRate);
         return { ok: true };
+      case "stop":
+        stopAll();
+        return { ok: true };
       default:
+        console.warn("[ft:offscreen] unknown message", msg.type);
         stopAll();
         return { ok: true };
     }
-  })().then(send, (e) => send({ ok: false, error: String(e?.message || e) }));
+  })().then(send, (e) => {
+    console.warn("[ft:offscreen]", msg.type, "failed", e);
+    send({ ok: false, error: String(e?.message || e) });
+  });
   return true;
 });

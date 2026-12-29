@@ -1,6 +1,6 @@
 // FTBackup：每日把 IndexedDB（attempts、enrich）与设定（不含 API key）导出为 JSON，
 // 存到 下载/FastTranslate-backup/（该文件夹由 scripts/setup_icloud_backup.sh 链接到 iCloud Drive）。
-// rolling：只保留最近 KEEP_DAYS 天的备份档。依赖 lib/store.js。
+// rolling：只保留最近 KEEP_DAYS 天的备份档。依赖 lib/store.js、lib/util.js。
 (function (g) {
   const DIR = "FastTranslate-backup";
   const KEEP_DAYS = 3;
@@ -17,10 +17,7 @@
   }
 
   function toDataUrl(obj) {
-    const bytes = new TextEncoder().encode(JSON.stringify(obj));
-    let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-    return "data:application/json;base64," + btoa(bin);
+    return "data:application/json;base64," + FTUtil.bytesToBase64(new TextEncoder().encode(JSON.stringify(obj)));
   }
 
   async function prune() {
