@@ -162,7 +162,11 @@ async function startRec() {
   let deviceId;
   try {
     const devs = await navigator.mediaDevices.enumerateDevices();
-    deviceId = devs.find((d) => d.kind === "audioinput" && /MacBook|Built-in|内建|內建/i.test(d.label))?.deviceId;
+    const ins = devs.filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications");
+    // 虚拟音频装置（Teams、Zoom、BlackHole 等）没有真实声音，绝不选
+    const VIRTUAL = /Teams|Zoom|BlackHole|Loopback|Soundflower|VB-?Cable|Aggregate|Multi-Output|Virtual|ManyCam|OBS|Krisp|Descript|Rogue|Camo/i;
+    const real = ins.filter((d) => !VIRTUAL.test(d.label));
+    deviceId = (real.find((d) => /MacBook|Built-in|内建|內建/i.test(d.label)) || real[0])?.deviceId;
   } catch {}
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { ...base, deviceId: { exact: deviceId } } : base }); }
