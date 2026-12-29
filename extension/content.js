@@ -25,7 +25,8 @@
   document.addEventListener("mouseup", () => {
     if (Date.now() - warmed < 20000 || !getSelection()?.toString().trim()) return;
     warmed = Date.now();
-    try { chrome.runtime.sendMessage({ type: "ft-warm" }); } catch {}
+    // 没有人回覆会 reject；扩展重新载入后 chrome.runtime 也会直接 throw
+    try { chrome.runtime.sendMessage({ type: "ft-warm" }).catch(() => {}); } catch {}
   }, true);
 
   // ---------- UI ----------
@@ -148,7 +149,7 @@
     for (const l of c.linking) {
       const e = esc(l.span);
       if (e && e.includes(" ") && srcHtml.includes(e) && !srcHtml.includes(`>${e}</u>`))
-        srcHtml = srcHtml.replace(e, `<u>${e}</u>`);
+        srcHtml = srcHtml.replace(e, () => `<u>${e}</u>`); // 函数形式：避免 $& 等特殊替换符
     }
     card.innerHTML = `
       <div class="bar">
@@ -187,15 +188,15 @@
     card.querySelector(".stop").onclick = () => port?.postMessage({ type: "stop" });
     card.querySelector(".x").onclick = close;
     card.querySelector(".shadow").onclick = () => {
-      if (c.rec === "recording") port.postMessage({ type: "rec-stop", text: c.text, ref: { ...(c.ipa || {}), linking: c.linking } });
+      if (c.rec === "recording") port?.postMessage({ type: "rec-stop", text: c.text, ref: { ...(c.ipa || {}), linking: c.linking } });
       else if (c.rec !== "starting" && c.rec !== "scoring") {
         c.score = null; c.rec = "starting"; render();
-        port.postMessage({ type: "rec-start" });
+        port?.postMessage({ type: "rec-start" });
         setTimeout(() => { if (current === c && c.rec === "starting") {
           c.rec = "error"; c.recError = "麦克风没有回应：请到设定页按「授权麦克风」，并确认 macOS「系统设置 → 隐私与安全性 → 麦克风」已允许 Chrome。"; render(); } }, 15000); // 蓝牙耳机切换到通话模式可能要好几秒
       }
     };
-    card.querySelector(".myrec")?.addEventListener("click", () => port.postMessage({ type: "rec-play" }));
+    card.querySelector(".myrec")?.addEventListener("click", () => port?.postMessage({ type: "rec-play" }));
     card.querySelector(".ref")?.addEventListener("click", () => speak(c.text));
     card.querySelectorAll(".rate").forEach((b) => (b.onclick = () => { c.rate = +b.dataset.r; render(); speak(c.text); }));
     card.querySelectorAll(".lk").forEach((el) => (el.onclick = () => speak(c.linking[+el.dataset.i].span)));
@@ -266,7 +267,20 @@
     position(rect);
     render();
 
-    port = chrome.runtime.connect({ name: "ft" });
+    try { port = chrome.runtime.connect({ name: "ft" }); }
+    catch (e) { // 扩展已重新载入：旧 content script 无法再连线
+      me.loading = false; me.error = "FastTranslate 已更新，请重新整理此页后再试。";
+      render();
+      return;
+    }
+    port.onDisconnect.addListener(() => {
+      // service worker 被回收或崩溃：别让卡片一直转圈
+      if (current !== me) return;
+      port = null;
+      if (me.loading) { applyLocal(me); me.loading = false; me.error = "与扩展背景程序的连线中断，请再试一次。"; }
+      if (me.rec === "recording" || me.rec === "starting" || me.rec === "scoring") { me.rec = "error"; me.recError = "连线中断，请再试一次。"; }
+      render();
+    });
     port.onMessage.addListener((m) => {
       if (current !== me) return;
       // 不逐步显示：本地结果与 AI 事件都先暂存，AI 全部完成后一次显示；AI 失败或离线才用本地结果
@@ -294,7 +308,7 @@
       }
       render();
     });
-    port.postMessage({ type: "enrich", text });
+    port?.postMessage({ type: "enrich", text });
 
     try {
       const tr = await getTranslator();
