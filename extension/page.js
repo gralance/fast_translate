@@ -18,14 +18,16 @@
   // 叶子区块：自己有英文文字，且里面没有其他区块元素
   function isLeafBlock(el) {
     for (const c of el.children) if (BLOCK_TAGS.has(c.tagName) || c.matches(BLOCK)) {
-      if (c.innerText?.trim()) return false;
+      if (c.textContent?.trim()) return false; // textContent：不受「尚未渲染 / content-visibility」影响
     }
     return true;
   }
+  // 祖先或子孙已经翻过（或正在翻）：再翻就会出现两次译文
+  const overlapsTranslated = (el) => !!(el.parentElement?.closest("[data-ftbi]") || el.querySelector("[data-ftbi]"));
   function candidates(rootEl) {
     const out = [];
     for (const el of rootEl.querySelectorAll(BLOCK)) {
-      if (el.dataset.ftbi || el.closest(SKIP)) continue;
+      if (el.dataset.ftbi || el.closest(SKIP) || overlapsTranslated(el)) continue;
       if (!isLeafBlock(el)) continue;
       const text = el.innerText?.replace(/\s+/g, " ").trim();
       if (!FTBiQueue.shouldTranslate(text)) continue;
@@ -39,8 +41,11 @@
   const keyOf = (el) => { let k = ids.get(el); if (k == null) { k = ++nextId; ids.set(el, k); byId.set(k, el); } return k; };
   const textOf = (el) => el.innerText.replace(/\s+/g, " ").trim();
   let failed = false;
+  // 一批卡住（翻译器 / 背景没回应）就会永久占住并发名额，之后捲动的新内容都不会再翻：每批限时
+  const BATCH_TIMEOUT_MS = 20000;
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`逾时 ${ms / 1000}s`)), ms))]);
   const queue = FTBiQueue.createQueue({ concurrency: 3, maxItems: 8, maxChars: 2400, run: async (items) => {
-    const els = items.map((it) => byId.get(it.key)).filter((el) => el?.isConnected && !el.dataset.ftbi);
+    const els = items.map((it) => byId.get(it.key)).filter((el) => el?.isConnected && !el.dataset.ftbi && !overlapsTranslated(el));
     if (!els.length || !S.on) return;
     const texts = els.map(textOf); // 先取文字，再插入占位符
     const spans = els.map((el) => {
@@ -50,12 +55,13 @@
       el.append(s); return s;
     });
     try {
-      const out = await FTBi.translate(texts, { context: document.title });
+      const out = await withTimeout(FTBi.translate(texts, { context: document.title }), BATCH_TIMEOUT_MS);
       if (!S.on) return;
       spans.forEach((s, k) => { if (out[k]) { s.textContent = out[k]; s.classList.remove("ft-wait"); } else s.remove(); });
     } catch (e) {
       console.warn("[ft:page] translate failed", e);
       spans.forEach((s) => s.remove());
+      els.forEach((el) => { delete el.dataset.ftbi; if (S.on) io.observe(el); }); // 失败/逾时：放回，捲回来时可以重试
       if (!failed) { failed = true; toast("翻译失败：" + e.message); setTimeout(() => { failed = false; }, 5000); }
     }
   } });

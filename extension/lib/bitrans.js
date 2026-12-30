@@ -53,7 +53,7 @@
       // 模型还在下载（create 未完成）就先不等：这批交给本地模型 / 大模型，下载完成后的批次再用内建翻译
       const tr = await Promise.race([getTranslator(l), new Promise((r) => setTimeout(() => r(null), 1500))]);
       if (!tr) return;
-      await Promise.all(idx.map(async (i) => { res[i] = await tr.translate(texts[i]).catch((e) => { console.warn("[ft:bitrans] built-in translate failed", l, e); return ""; }); }));
+      await Promise.all(idx.map(async (i) => { res[i] = await Promise.race([tr.translate(texts[i]), new Promise((_, rej) => setTimeout(() => rej(new Error("built-in translate timeout")), 8000))]).catch((e) => { console.warn("[ft:bitrans] built-in translate failed", l, e); return ""; }); }));
     }));
     return toTaiwan(res);
   }
