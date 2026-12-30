@@ -11,3 +11,6 @@ venv/
 *.csv
 cmudict*.dict
 node_modules/
+
+# Personal, never committed
+private/
