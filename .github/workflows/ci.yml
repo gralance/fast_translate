@@ -46,8 +46,10 @@ jobs:
         id: chrome
         timeout-minutes: 5
         run: |
-          out=$(npx -y @puppeteer/browsers install chrome@stable --install-deps --path "$RUNNER_TEMP/chrome" | tail -1)
-          echo "path=${out#* }" >> "$GITHUB_OUTPUT"
+          npx -y @puppeteer/browsers install chrome@stable --install-deps --path "$RUNNER_TEMP/chrome"
+          bin=$(find "$RUNNER_TEMP/chrome" -type f -name chrome -perm -u+x | head -1)
+          test -x "$bin" || { echo "Chrome for Testing binary not found"; exit 1; }
+          echo "path=$bin" >> "$GITHUB_OUTPUT"
       - name: Smoke test (stubbed translator, no API keys)
         timeout-minutes: 3
         run: npm run e2e

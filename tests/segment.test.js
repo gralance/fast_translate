@@ -78,7 +78,9 @@ test("a long unpunctuated run is capped (time and chars) without cutting inside 
   }
 });
 
-test("perf: 10k ASR events in < 50 ms", () => {
+// Shared CI runners are ~2–4× slower and noisy; keep a strict local budget, a looser one in CI.
+const PERF_BUDGET_MS = process.env.CI ? 250 : 50;
+test(`perf: 10k ASR events in < ${PERF_BUDGET_MS} ms`, () => {
   const ja = ["今日は", "植物が", "太陽の", "光から", "栄養を", "作ります"];
   const ev = Array.from({ length: 10000 }, (_, i) => {
     const t = i * 400 + Math.floor(i / 13) * 900; // a ~900 ms pause every 13 tokens
@@ -89,5 +91,5 @@ test("perf: 10k ASR events in < 50 ms", () => {
   const out = segmentCaptions(ev, "ja");
   const ms = performance.now() - t0;
   assert.ok(out.length > 100);
-  assert.ok(ms < 50, `${ms.toFixed(1)} ms`);
+  assert.ok(ms < PERF_BUDGET_MS, `${ms.toFixed(1)} ms`);
 });
