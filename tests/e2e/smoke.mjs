@@ -71,7 +71,7 @@ try {
   const toastUp = await toasts();
   const bi = await page.evaluate(() => [...document.querySelectorAll("p")].map((p) => !!p.querySelector(".ft-bi:not(.ft-wait)")));
   const langs = [...seenLangs].sort().join(",");
-  const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja" && /中英對照：使用本地 HY-MT 1\.8B/.test(toastUp);
+  const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja" && /翻譯對照：使用本地 HY-MT 1\.8B/.test(toastUp);
   // app down + no OpenAI key: the background skips both at once (connection refused) → Chrome built-in, or a clear error if headless has no Translator
   const deadPort = await L.freeBase(1);
   // eslint-disable-next-line no-undef -- runs in the service worker (test patch: `var` in bg/translate.js)
@@ -82,7 +82,7 @@ try {
   await page.waitForFunction(() => [...document.querySelectorAll("[data-ft-toast]")].some((t) => /Chrome 內建|沒有可用的翻譯引擎|Chrome 內建翻譯模型/.test(t.textContent)), { timeout: 4000 }).catch(() => {});
   const toastDown = await toasts(), downMs = Date.now() - tDown;
   if (process.env.SMOKE_WAIT_DL) { await L.sleep(+process.env.SMOKE_WAIT_DL); console.log("after wait:", JSON.stringify(await page.evaluate(() => ({ url: location.href, notes: [...document.documentElement.children].filter((d) => d.tagName === "DIV").map((d) => d.textContent), bi: [...document.querySelectorAll("p")].map((p) => p.innerText) })))); }
-  const downBuiltin = /中英對照：使用Chrome 內建翻譯/.test(toastDown);
+  const downBuiltin = /翻譯對照：使用Chrome 內建翻譯/.test(toastDown);
   // headless may already have the en pack, start downloading it (puppeteer's evaluate counts as a gesture), or need a click first
   const downOk = (downBuiltin || /沒有可用的翻譯引擎|正在下載 Chrome|點一下網頁/.test(toastDown)) && !/下載失敗/.test(toastDown) && downMs < 3000;
   ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk;

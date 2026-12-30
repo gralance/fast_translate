@@ -163,7 +163,7 @@ $("file").onchange = async (e) => {
 };
 $("mode").onclick = () => {
   const z = document.body.classList.toggle("zh-only");
-  $("mode").textContent = z ? "中英对照" : "只看中文";
+  $("mode").textContent = z ? "翻譯對照" : "只看中文";
 };
 $("save").onclick = () => window.print(); // 在列印视窗选「另存为 PDF」
 

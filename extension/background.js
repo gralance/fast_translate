@@ -126,7 +126,7 @@ async function debugReport(card) {
 const isPdfUrl = (u) => /\.pdf($|[?#])/i.test(u || "");
 const openPdfViewer = (u) => chrome.tabs.create({ url: chrome.runtime.getURL("pdf.html") + "?file=" + encodeURIComponent(u) });
 
-const PAGE_MENU_ON = "中英對照此網頁", PAGE_MENU_OFF = "關閉中英對照";
+const PAGE_MENU_ON = "翻譯對照此網頁", PAGE_MENU_OFF = "關閉翻譯對照"; // 任何非中文語言 → 繁中，不只英文
 const bilingualTabs = new Set(); // 已开启整页中英对照的分页（右键选单显示「关闭」）
 const setPageMenuTitle = (tabId) => chrome.contextMenus.update("ft-page", { title: bilingualTabs.has(tabId) ? PAGE_MENU_OFF : PAGE_MENU_ON }, () => void chrome.runtime.lastError);
 chrome.tabs.onActivated.addListener(({ tabId }) => setPageMenuTitle(tabId));

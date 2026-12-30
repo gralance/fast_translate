@@ -43,7 +43,7 @@
   let failed = false;
   // 开始时与引擎改变时（例如本地 App 关掉 → 改用 OpenAI）提示目前用哪个翻译引擎
   let engine = "";
-  const onEngine = (e) => { if (e !== engine) { engine = e; toast(`中英對照：使用${e}`); } };
+  const onEngine = (e) => { if (e !== engine) { engine = e; toast(`翻譯對照：使用${e}`); } };
   // 一批卡住（翻译器 / 背景没回应）就会永久占住并发名额，之后捲动的新内容都不会再翻：每批限时
   const BATCH_TIMEOUT_MS = 10000; // 本地翻译通常 < 1 s；超过 10 s 视为卡住，放弃
   const PAGE_CONCURRENCY = 10; // 最多同时 10 批（本地翻译免费；大模型另受背景的同时请求上限 10 约束）
@@ -113,7 +113,7 @@
   }
   const offDownload = FTBi.onDownload((ev) => {
     if (!S.on) return;
-    if (ev.state === "need-gesture") downloadNote("中英對照：點一下網頁任意處，開始下載 Chrome 內建翻譯模型");
+    if (ev.state === "need-gesture") downloadNote("翻譯對照：點一下網頁任意處，開始下載 Chrome 內建翻譯模型");
     else if (ev.state === "start" || ev.state === "progress") downloadNote(`正在下載 Chrome 翻譯模型（${ev.lang}）… ${ev.pct}%`);
     else {
       downloadNote("");
@@ -131,12 +131,12 @@
     document.querySelectorAll(".ft-bi").forEach((n) => n.remove());
     document.querySelectorAll("[data-ftbi]").forEach((n) => delete n.dataset.ftbi);
     style.remove();
-    toast("已关闭中英对照");
+    toast("已關閉翻譯對照");
   };
 
   scan();
   mo.observe(document.body, { childList: true, subtree: true });
-  toast("中英对照已开启（再按一次关闭）");
+  toast("翻譯對照已開啟（再按一次關閉）");
 })();
 self.__ftPage.on; // executeScript 的回传值：目前是否开启
 

@@ -1,4 +1,4 @@
-// 整页中英对照：区块筛选与队列（node --test tests/biqueue.test.js）
+// 整页翻译对照：区块筛选与队列（node --test tests/biqueue.test.js）
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

@@ -17,7 +17,7 @@ Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF read
 | **Selection card** | Select text → a dot appears → click it (or `Alt+T`). Shows zh-Hant translation, linked-speech IPA (連讀), weak forms, and collapsible vocabulary with context-aware senses. |
 | **Read aloud** | Natural voices (OpenAI or the system voice), pause & resume, single-word playback. |
 | **Shadowing** | Record yourself, get a pronunciation score. |
-| **Whole-page bilingual** | Right-click → 「中英對照此網頁」. Chinese appears under each paragraph; the original stays untouched. Only what is on screen is translated, so long pages never flood requests. |
+| **Whole-page bilingual** | Right-click → 「翻譯對照此網頁」 (any language → zh-Hant). Chinese appears under each paragraph; the original stays untouched. Only what is on screen is translated, so long pages never flood requests. |
 | **YouTube** | Bilingual subtitles with adjustable size, for any caption language. Japanese, Korean, Chinese and Thai captions (including auto-generated ones without punctuation) are regrouped into whole sentences before translation; see [`bench/SEGMENT_EVAL.md`](bench/SEGMENT_EVAL.md). |
 | **PDF** | Bilingual PDF reader. |
 | **Taiwan phrasing** | All Chinese output (card, whole page, YouTube, PDF) goes through OpenCC s2twp: 软件→軟體, 视频→影片, 信息→資訊. On by default; can be turned off in Settings → 基本. |
@@ -224,6 +224,6 @@ Bundled data and code: CMU Pronouncing Dictionary (BSD-style), ECDICT (MIT), ope
 
 ### 中文簡介
 
-FastTranslate 是**完全免費、非商業、個人開源**的 Chrome 擴充功能：選取英文，約 1 秒內就能看到繁體中文翻譯、連讀音標、生詞與自然的北美口音朗讀。另外支援整頁中英對照、YouTube 雙語字幕、PDF 雙語閱讀與跟讀評分。
+FastTranslate 是**完全免費、非商業、個人開源**的 Chrome 擴充功能：選取英文（或日文、韓文等），約 1 秒內就能看到繁體中文翻譯、連讀音標、生詞與自然的北美口音朗讀。另外支援整頁翻譯對照（任何語言→繁中）、YouTube 雙語字幕、PDF 雙語閱讀與跟讀評分。
 
 **隱私：** 開發者**不收集任何資料**，也沒有任何伺服器。API Key 只存在你自己的瀏覽器裡，不會同步，也不會傳給開發者。只有在你使用功能時，文字才會用你自己的 Key 直接送到你選擇的服務商。

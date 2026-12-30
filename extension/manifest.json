@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "FastTranslate 划词翻译·连音",
-  "version": "0.9.1",
-  "description": "选取英文 → 繁中翻译、连音朗读与跟读评分；整页双语对照、YouTube 双语字幕、PDF 双语对照",
+  "version": "0.9.2",
+  "description": "選取任何語言 → 繁中翻譯、連音朗讀與跟讀評分；整頁翻譯對照、YouTube 雙語字幕、PDF 翻譯對照",
   "permissions": [
     "offscreen",
     "storage",
@@ -77,7 +77,7 @@
         "default": "Alt+Shift+T",
         "mac": "Alt+Shift+T"
       },
-      "description": "整页双语对照（PDF 则打开双语阅读器）"
+      "description": "整頁翻譯對照（PDF 則開啟對照閱讀器）"
     }
   },
   "options_page": "options.html",
