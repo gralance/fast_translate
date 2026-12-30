@@ -24,6 +24,7 @@
     senseEngine: "pick",         // 生词释义：pick（词典候选义项 + 大模型依语境挑编号）| dict（词典第一义）| llm（大模型从零写）
     vocabOpen: true,             // 卡片的生词区块预设展开（点标题收合，记住使用者的选择）
     linkOpen: true,              // 卡片的连音区块预设展开（同上）
+    zhTaiwanize: true,           // 所有中文输出转台湾正体用语（OpenCC s2twp：软件→軟體、视频→影片）
     showWeak: true,              // 卡片显示常见弱读（去重、精简成一行）
     debugMode: false,            // 除错模式：卡片显示追踪时间线
     prefetchEnrich: true,        // 小圆点出现时就在背景开始分析

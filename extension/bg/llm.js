@@ -115,7 +115,7 @@ async function biTranslate(texts, context = "", langs = [], local = false) {
   biCache ??= new FTUtil.LRU(3000);
   const out = texts.map((t) => biCache.get(t));
   const todo = texts.map((_, i) => i).filter((i) => out[i] == null);
-  if (!todo.length) return out;
+  if (!todo.length) return FTZh.localizeZh(out, await getSettings());
   const items = todo.map((i) => texts[i]);
   const itemLangs = todo.map((i) => langs?.[i] || "");
   const s = await getSettings();
@@ -131,7 +131,7 @@ async function biTranslate(texts, context = "", langs = [], local = false) {
   }
   if (!Array.isArray(arr) || arr.length !== items.length) throw new Error("大模型译文数量不符");
   todo.forEach((i, k) => { out[i] = String(arr[k] || ""); if (out[i]) biCache.set(texts[i], out[i]); });
-  return out;
+  return FTZh.localizeZh(out, s); // 缓存存原文，回传前才转台湾用语
 }
 
 // 本地翻译模型保持就绪：service worker 启动、设定改变时请 App 预先载入

@@ -78,8 +78,13 @@ const sectionRunners = {
   },
 };
 
-// 一个区块：缓存 → 执行；记录耗时
+// 一个区块：缓存 → 执行；记录耗时。缓存存原文，回传前才转台湾用语（改设定立即生效）
 async function runSection(name, ctx) {
+  const { data, cached } = await runSectionRaw(name, ctx);
+  return { data: FTZh.localizeZh(data, ctx.s), cached };
+}
+
+async function runSectionRaw(name, ctx) {
   const engine = engineOf(name, ctx.s);
   trace(ctx.traceId, `${name} start`, { engine });
   const ckey = `${name}|${engine}|${ctx.text}`;

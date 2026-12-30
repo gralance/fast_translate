@@ -13,7 +13,10 @@
     return enginePromise;
   }
   // 设定页改了双语引擎：下一批就生效（不必重新整理网页）
-  try { chrome.storage.onChanged.addListener((c) => { if (c.biEngine) enginePromise = null; }); }
+  try { chrome.storage.onChanged.addListener((c) => {
+    if (c.biEngine) enginePromise = null;
+    if (c.zhTaiwanize) cache.clear(); // 已转换过的译文要依新设定重新取得
+  }); }
   catch (e) { console.warn("[ft:bitrans] cannot watch settings", e); }
 
   // Chrome 内建 Translator：每个来源语言一个实例（缓存）；不支援的语言对回传 null
@@ -52,6 +55,18 @@
       if (!tr) return;
       await Promise.all(idx.map(async (i) => { res[i] = await tr.translate(texts[i]).catch((e) => { console.warn("[ft:bitrans] built-in translate failed", l, e); return ""; }); }));
     }));
+    return toTaiwan(res);
+  }
+
+  // Chrome 内建翻译的「繁中」常带大陆用语（视频、信息）：交给 background 的 FTZh 转台湾用语（字典只在背景载入）
+  async function toTaiwan(res) {
+    const k = res.map((t, i) => (t ? i : -1)).filter((i) => i >= 0);
+    if (!k.length) return res;
+    try {
+      const r = await chrome.runtime.sendMessage({ type: "zh-tw", texts: k.map((i) => res[i]) });
+      if (!r?.ok) throw new Error(r?.error || "no reply");
+      k.forEach((i, j) => { res[i] = r.out[j]; });
+    } catch (e) { console.warn("[ft:bitrans] zh-tw conversion failed, showing unconverted text", e); }
     return res;
   }
 

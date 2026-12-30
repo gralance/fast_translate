@@ -3,6 +3,7 @@
 // 功能模组在 bg/：core（设定/日志/逾时）、llm（模型呼叫）、enrich（划词卡片区块）、audio（朗读/offscreen）、shadowing（跟读评分）
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
 importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js", "lib/lang.js", "lib/limiter.js",
+  "lib/vendor/opencc-cn2t.js", "lib/zhtw.js",
   "bg/core.js", "bg/llm.js", "bg/enrich.js", "bg/audio.js", "bg/shadowing.js");
 FTTrace.captureGlobalErrors("bg");
 
@@ -38,6 +39,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     case "backup-now": return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
     case "backup-restore": return replyWith(FTBackup.restore(msg.data), reply, () => ({}));
     case "bi-translate": return replyWith(biTranslate(msg.texts, msg.context, msg.langs, msg.local), reply, (out) => ({ out }));
+    case "zh-tw": return replyWith(getSettings().then((s) => FTZh.localizeZh(msg.texts, s)), reply, (out) => ({ out })); // content 端（Chrome 内建翻译）的译文
     case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
     case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
     case "ft-warm": warmUp(); return;
