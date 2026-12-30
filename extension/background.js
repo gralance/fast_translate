@@ -1,11 +1,13 @@
 // FastTranslate background service worker
 // 负责：快捷键 / 右键选单、调用大模型（streaming）、TTS、缓存、经 offscreen 播放与录音、跟读评分、每日备份
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
-importScripts("lib/util.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js");
+importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js");
 
 const { LRU, bytesToBase64, extractJsonObject } = FTUtil;
 const LOG = "[ft:bg]";
 const errText = (e) => String(e?.message || e);
+const trace = (id, step, extra) => FTTrace.step("bg", id, step, extra);
+FTTrace.captureGlobalErrors("bg");
 
 // =====================================================================
 // 设定
@@ -45,6 +47,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
     case "ft-warm": warmUp(); return;
     case "ft-diag": reply(diagnostics()); return;
+    case "ft-trace": FTTrace.record(msg.ev); return;
+    case "ft-debug-report": return replyWith(debugReport(msg.card), reply, (report) => ({ report }));
+    case "ft-self-heal": return replyWith(selfHeal("manual"), reply, (r) => r);
   }
 });
 
@@ -64,6 +69,60 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 // =====================================================================
 const isPdfUrl = (u) => /\.pdf($|[?#])/i.test(u || "");
 const openPdfViewer = (u) => chrome.tabs.create({ url: chrome.runtime.getURL("pdf.html") + "?file=" + encodeURIComponent(u) });
+
+// =====================================================================
+// 安装 / 更新：自我修复（不需要移除再载入扩展），并把新的 content script 注入已开启的分页（不用重新整理）
+// =====================================================================
+chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
+  const now = chrome.runtime.getManifest().version;
+  if (reason === "update") console.log(LOG, `updated from ${previousVersion} to ${now}`);
+  if (reason === "install" || reason === "update") selfHeal(reason).catch((e) => FTTrace.error("bg", null, "self-heal failed", e));
+});
+
+// 修复：关掉旧的 offscreen、清掉易变的缓存、修正设定值（保留金钥）、重建 alarm、重新注入 content script
+async function selfHeal(reason) {
+  const done = [];
+  if (await chrome.offscreen.hasDocument?.().catch(() => false)) {
+    await chrome.offscreen.closeDocument().catch(() => {});
+    creatingOffscreen = null;
+    done.push("offscreen closed");
+  }
+  sectionCache.map.clear(); audioCache.map.clear(); inflight.clear();
+  if (reason !== "install") { await FTStore.clear("enrich"); done.push("enrich cache cleared"); }
+  done.push(`settings fixed: ${(await migrateSettings()).join(", ") || "none"}`);
+  await chrome.alarms.clear("ft-backup");
+  await chrome.alarms.create("ft-backup", { periodInMinutes: 60, delayInMinutes: 1 });
+  done.push(`content scripts injected into ${await reinjectContentScripts()} tabs`);
+  console.log(LOG, "self-heal", reason, done.join("; "));
+  return { done };
+}
+
+// 已知设定的值型别不对就改回默认值（金钥除外，金钥只接受字串）
+async function migrateSettings() {
+  const stored = await chrome.storage.local.get(Object.keys(FT_DEFAULTS));
+  const fix = {};
+  for (const [k, v] of Object.entries(stored)) if (typeof v !== typeof FT_DEFAULTS[k]) fix[k] = /Key$/.test(k) && v == null ? "" : FT_DEFAULTS[k];
+  if (Object.keys(fix).length) await chrome.storage.local.set(fix);
+  return Object.keys(fix);
+}
+
+async function reinjectContentScripts() {
+  const cs = chrome.runtime.getManifest().content_scripts.find((c) => c.js.includes("content.js"));
+  const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+  const results = await Promise.allSettled(tabs.map((t) =>
+    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: cs.js })));
+  return results.filter((r) => r.status === "fulfilled").length;
+}
+
+// 除错报告：版本、设定（金钥遮罩）、最近的 trace 与错误、背景状态
+async function debugReport(card) {
+  const s = await getSettings();
+  const masked = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, /Key$/.test(k) ? (v ? `set (${String(v).length} chars)` : "") : v]));
+  const { traces, errors } = await FTTrace.snapshot();
+  return { version: chrome.runtime.getManifest().version, at: new Date().toISOString(), userAgent: navigator.userAgent,
+    settings: masked, diagnostics: diagnostics(), card: card || null,
+    trace: card?.traceId ? traces.find((t) => t.id === card.traceId) || null : traces[0] || null, traces: traces.slice(0, 10), errors };
+}
 
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.removeAll(() => {
@@ -314,27 +373,30 @@ const sectionRunners = {
 // 一个区块：缓存 → 执行；记录耗时
 async function runSection(name, ctx) {
   const engine = engineOf(name, ctx.s);
+  trace(ctx.traceId, `${name} start`, { engine });
   const ckey = `${name}|${engine}|${ctx.text}`;
   const hit = sectionCache.get(ckey) || (await FTStore.get("enrich", ckey))?.data;
-  if (hit) { sectionCache.set(ckey, hit); return { data: hit, cached: true }; }
-  const t0 = performance.now();
-  const data = await sectionRunners[name](ctx);
-  console.log(LOG, `enrich ${name} (${engine}) ${Math.round(performance.now() - t0)} ms, ${ctx.text.length} chars`);
+  if (hit) { sectionCache.set(ckey, hit); trace(ctx.traceId, `${name} cache hit`); return { data: hit, cached: true }; }
+  let data;
+  try { data = await sectionRunners[name](ctx); }
+  catch (e) { FTTrace.error("bg", ctx.traceId, `${name} failed`, e); throw e; }
+  trace(ctx.traceId, `${name} done`, { engine });
   sectionCache.set(ckey, data);
   if (name !== "ipa") FTStore.put("enrich", ckey, { data, ts: Date.now() });
   return { data, cached: false };
 }
 
 // 开始（或接手已在进行的）某段文字的所有区块请求
-async function startEnrich(text) {
+async function startEnrich(text, traceId) {
   const existing = inflight.get(text);
-  if (existing) return existing;
+  if (existing) { trace(traceId, "job reused", { from: existing.traceId }); return existing; }
+  trace(traceId, "job new");
   const s = await getSettings();
   const ctrl = new AbortController();
   const local = analyzeLocal(text, s);
   local.catch((e) => console.warn(LOG, "local analyze failed", e));
-  const job = { ctrl, s, local, claimed: false, sections: {} };
-  const ctx = { text, s, local, signal: ctrl.signal };
+  const job = { ctrl, s, local, claimed: false, sections: {}, traceId };
+  const ctx = { text, s, local, signal: ctrl.signal, traceId };
   // 每个区块最多 SECTION_TIMEOUT_MS：超时就回报失败（卡片改用本地结果），不会无限转圈
   for (const name of FTEnrich.SECTIONS) job.sections[name] = withTimeout(runSection(name, ctx), SECTION_TIMEOUT_MS, `section ${name}`);
   inflight.set(text, job);
@@ -371,9 +433,10 @@ chrome.storage.onChanged.addListener((c) => { if (c.trEngine) warmLocalModel(); 
 async function handlePrefetch(text) {
   const s = await getSettings();
   if (!s.prefetchEnrich) return;
-  console.log(LOG, "prefetch", text.length, "chars");
-  prefetchAudio(text, s);
-  await startEnrich(text);
+  const id = FTTrace.newId("p");
+  trace(id, "prefetch", { text: FTTrace.clip(text) });
+  prefetchAudio(text, s, id);
+  await startEnrich(text, id);
 }
 // 选取改变：没被卡片接手的预取就中止
 function cancelPrefetch(text) {
@@ -385,39 +448,39 @@ function cancelPrefetch(text) {
 }
 
 // 朗读预取只是加速：任何错误（包括同步 throw）都不能影响卡片
-function prefetchAudio(text, s) {
-  try { prefetchAudioNow(text, s); } catch (e) { console.warn(LOG, "audio prefetch failed", errText(e)); }
-}
-function prefetchAudioNow(text, s) {
-  if (!s.prefetchAudio) return;
-  if (isRealtime(s)) realtimeMsg("rt-prefetch", text, 1, s).catch((e) => console.warn(LOG, "realtime prefetch failed", errText(e)));
-  else if (pickTts(s) !== "system") synth(text, 1, s).catch((e) => console.warn(LOG, "tts prefetch failed", errText(e)));
+function prefetchAudio(text, s, traceId) {
+  if (!s.prefetchAudio || pickTts(s) === "system") return;
+  trace(traceId, "prefetchAudio start", { engine: isRealtime(s) ? "realtime" : pickTts(s) });
+  const fail = (e) => FTTrace.error("bg", traceId, "prefetchAudio failed", e);
+  try {
+    if (isRealtime(s)) realtimeMsg("rt-prefetch", text, 1, s).catch(fail);
+    else synth(text, 1, s).catch(fail);
+  } catch (e) { fail(e); }
 }
 
 // 卡片打开：每个区块完成就送 {type:"section"}；失败则送 failed（卡片改用本地后备）
-async function handleEnrich(text, post, signal) {
-  console.log(LOG, "enrich start", text.length, "chars");
-  lastEnrich = { at: Date.now(), step: "start" };
-  const job = await startEnrich(text);
+async function handleEnrich(text, post, signal, traceId) {
+  trace(traceId, "enrich start", { text: FTTrace.clip(text) });
+  lastEnrich = { at: Date.now(), step: "start", traceId };
+  const job = await startEnrich(text, traceId);
   job.claimed = true;
   lastEnrich.step = "sections running";
   signal.addEventListener("abort", () => job.ctrl.abort()); // 卡片关闭：中止未完成的请求
   const t0 = performance.now();
-  setTimeout(() => prefetchAudio(text, job.s)); // 可选的加速，放在区块之后、且绝不让它中断区块回报
+  setTimeout(() => prefetchAudio(text, job.s, traceId)); // 可选的加速，放在区块之后、且绝不让它中断区块回报
   // 本地分析只当后备资料：不阻塞各区块（之前在这里 await，offscreen 卡住时整张卡片一直转圈）
   job.local.then((d) => d && post({ type: "local", data: d }), () => {});
   await Promise.all(Object.entries(job.sections).map(async ([name, promise]) => {
     try {
       const { data, cached } = await promise;
-      post({ type: "section", name, data, cached });
+      if (post({ type: "section", name, data, cached })) trace(traceId, `post ${name}`, { cached });
     } catch (e) {
       if (signal.aborted) return;
-      console.warn(LOG, `enrich ${name} failed`, errText(e));
-      post({ type: "section", name, failed: true, offline: isOfflineError(e), message: errText(e) });
+      if (post({ type: "section", name, failed: true, offline: isOfflineError(e), message: errText(e) })) trace(traceId, `post ${name} failed-section`, { message: errText(e) });
     }
   }));
   lastEnrich.step = "sections posted";
-  if (!signal.aborted) console.log(LOG, `enrich all sections done ${Math.round(performance.now() - t0)} ms after click`);
+  if (!signal.aborted) trace(traceId, "all sections posted", { ms: Math.round(performance.now() - t0) });
 }
 
 // =====================================================================
@@ -701,13 +764,17 @@ chrome.runtime.onConnect.addListener((port) => {
   const ctrl = new AbortController();
   port.onDisconnect.addListener(() => ctrl.abort()); // 卡片关闭：中止进行中的大模型请求
   const post = (m) => {
-    try { port.postMessage(m); portStats.posted++; }
-    catch (e) { portStats.failed++; portStats.lastError = `${m?.type}${m?.name ? " " + m.name : ""}: ${errText(e)}`; console.warn(LOG, "post failed", portStats.lastError); }
+    try { port.postMessage(m); portStats.posted++; return true; }
+    catch (e) {
+      portStats.failed++; portStats.lastError = `${m?.type}${m?.name ? " " + m.name : ""}: ${errText(e)}`;
+      FTTrace.error("bg", lastEnrich?.traceId, `post ${m?.type} ${m?.name || ""} failed`, e);
+      return false;
+    }
   };
 
   const handlers = {
     warm: () => ensureOffscreen(),
-    enrich: (msg) => handleEnrich(msg.text, post, ctrl.signal),
+    enrich: (msg) => handleEnrich(msg.text, post, ctrl.signal, msg.traceId || FTTrace.newId()),
     "rec-start": () => handleRecStart(post),
     "rec-stop": (msg) => handleRecStop(msg, post),
     "rec-stop-silent": () => chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }),
@@ -721,6 +788,6 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!handler) return console.warn(LOG, "unknown port message", msg?.type);
     Promise.resolve()
       .then(() => handler(msg))
-      .catch((e) => { portStats.handlerError = `${msg.type}: ${errText(e)}`; console.warn(LOG, `port "${msg.type}" failed`, e); });
+      .catch((e) => { portStats.handlerError = `${msg.type}: ${errText(e)}`; FTTrace.error("bg", msg.traceId, `port "${msg.type}" handler failed`, e); });
   });
 });

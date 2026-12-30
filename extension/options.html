@@ -19,7 +19,7 @@ details{margin-top:20px;border-top:1px dashed #ddd;padding-top:8px} summary{curs
 #saved.show{opacity:1} .msg{margin-left:8px;color:#1a7f37}
 </style></head><body>
 <div id="saved">已儲存 ✓</div>
-<h1>FastTranslate 設定</h1>
+<h1>FastTranslate 設定 <span id="ver" class="hint"></span></h1>
 <p class="hint">選取英文 → 按 <b>Alt+T</b>（可在 chrome://extensions/shortcuts 修改）。設定變更會自動儲存。</p>
 <nav>
   <a href="#basic">基本</a><a href="#card">選字卡片</a><a href="#voice">語音</a><a href="#bi">雙語對照</a><a href="#data">資料</a>
@@ -144,6 +144,13 @@ details{margin-top:20px;border-top:1px dashed #ddd;padding-top:8px} summary{curs
   <h2>離線快取</h2>
   <div id="cache" class="hint"></div>
   <button id="clear">清除快取</button>
+  <h2>疑難排解</h2>
+  <p class="hint">選字卡片一直轉圈或沒有結果時：先按「重設擴充功能狀態」（保留金鑰與設定，不需要移除再載入擴充功能）；仍有問題就按「複製除錯報告」貼給開發者。</p>
+  <button id="heal">重設擴充功能狀態（保留金鑰與設定）</button> <button id="dbgCopy">複製除錯報告</button> <button id="dbgShow">檢視最近的追蹤紀錄</button><span id="dbgMsg" class="msg"></span>
+  <pre id="dbgView" hidden style="max-height:360px;overflow:auto;background:#f6f8fa;padding:8px;font-size:11px;white-space:pre-wrap"></pre>
+  <details><summary>進階</summary>
+    <label class="chk"><input type="checkbox" id="debugMode"> 除錯模式（選字卡片顯示追蹤時間線）</label>
+  </details>
 </section>
 <script src="lib/util.js"></script>
 <script src="lib/settings.js"></script>

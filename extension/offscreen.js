@@ -292,3 +292,4 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
   });
   return true;
 });
+FTTrace.captureGlobalErrors("offscreen");

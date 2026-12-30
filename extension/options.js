@@ -149,3 +149,29 @@ $("bkFile").onchange = async (e) => {
   } catch (err) { bkMsg("還原失敗：" + err.message); }
   e.target.value = "";
 };
+
+// ---------- 版本 / 疑難排解 ----------
+$("ver").textContent = "v" + chrome.runtime.getManifest().version;
+const dbgMsg = (t) => ($("dbgMsg").textContent = " " + t);
+$("heal").onclick = async () => {
+  dbgMsg("修復中…");
+  const r = await chrome.runtime.sendMessage({ type: "ft-self-heal" }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r?.ok) return dbgMsg("修復失敗：" + (r?.error || "背景程式沒有回應") + "；將直接重新載入");
+  dbgMsg("完成 ✓ 重新載入擴充功能…");
+  setTimeout(() => chrome.runtime.reload(), 600);
+};
+$("dbgCopy").onclick = async () => {
+  const r = await chrome.runtime.sendMessage({ type: "ft-debug-report" }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r?.ok) return dbgMsg("失敗：" + (r?.error || "背景程式沒有回應"));
+  await navigator.clipboard.writeText(JSON.stringify(r.report, null, 2));
+  dbgMsg("已複製 ✓");
+};
+$("dbgShow").onclick = async () => {
+  const r = await chrome.runtime.sendMessage({ type: "ft-debug-report" }).catch(() => null);
+  const v = $("dbgView");
+  v.hidden = false;
+  v.textContent = !r?.ok ? "背景程式沒有回應" : [
+    ...r.report.traces.map((t) => `${new Date(t.at).toLocaleTimeString()} ${t.id}\n` + t.steps.map((e) => `  +${e.ms}ms [${e.area}] ${e.step}${e.error ? " ✗ " + e.error.message : ""}`).join("\n")),
+    r.report.errors.length ? "錯誤：\n" + r.report.errors.map((e) => `  ${new Date(e.at).toLocaleTimeString()} [${e.area}] ${e.step}: ${e.error.message}`).join("\n") : "",
+  ].join("\n\n") || "（沒有紀錄）";
+};

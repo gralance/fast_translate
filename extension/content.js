@@ -1,7 +1,24 @@
 // FastTranslate content script（日志前缀 [ft:content]）：取得选取文字、本地即时翻译、显示卡片（Shadow DOM）、跟读评分
 (() => {
-  if (window.__fastTranslate) return;
-  window.__fastTranslate = true;
+  // 可重复注入：扩展更新后 background 会把新版注入已开启的分页。同版本且仍连线 → 不重复；否则拆掉旧的再启动
+  const VERSION = chrome.runtime.getManifest().version;
+  const prev = window.__fastTranslate;
+  if (prev?.version === VERSION && prev.alive?.()) return;
+  try { prev?.teardown?.(); } catch { /* 旧版已失效 */ }
+  const life = new AbortController();
+  const CAP = { capture: true, signal: life.signal };
+  const T = (id, step, extra) => FTTrace.step("content", id, step, extra);
+  // 旧版（无法拆除的孤儿 content script）建立的卡片元素：一律移除，免得出现两个小圆点
+  const removeForeignHosts = () => document.querySelectorAll("fast-translate-root:not([data-ft-live])").forEach((e) => e.remove());
+  removeForeignHosts();
+  const hostWatch = new MutationObserver(removeForeignHosts);
+  hostWatch.observe(document.documentElement, { childList: true });
+  window.__fastTranslate = {
+    version: VERSION,
+    alive: () => { try { return !!chrome.runtime?.id; } catch { return false; } },
+    teardown: () => { life.abort(); hostWatch.disconnect(); try { chrome.runtime.onMessage.removeListener(onRuntimeMessage); } catch { /* */ } host?.remove(); },
+  };
+  FTTrace.captureGlobalErrors("content", (where) => where.includes(chrome.runtime.getURL("")));
 
   // 本地翻译（Chrome Translator API，en → zh-Hant，离线可用）：与双语对照共用 lib/bitrans.js
   const { getTranslator } = FTBi;
@@ -14,7 +31,7 @@
     warmed = Date.now();
     // 没有人回覆会 reject；扩展重新载入后 chrome.runtime 也会直接 throw
     try { chrome.runtime.sendMessage({ type: "ft-warm" }).catch(() => {}); } catch {}
-  }, true);
+  }, CAP);
 
   // ---------- UI ----------
   let host, root, port, current;
@@ -60,13 +77,14 @@
   function ensureHost() {
     if (host?.isConnected) return;
     host = document.createElement("fast-translate-root");
+    host.setAttribute("data-ft-live", VERSION);
     root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `<style>${CSS}</style><div class="card" hidden></div><div class="dot" hidden title="FastTranslate"></div>`;
     document.documentElement.appendChild(host);
     root.querySelector(".card").addEventListener("mousedown", (e) => e.stopPropagation());
     const dot = root.querySelector(".dot");
     dot.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); }); // 保留选取
-    dot.addEventListener("click", () => { dot.hidden = true; prefetchText = null; trigger(); }); // 预取由卡片接手，不取消
+    dot.addEventListener("click", () => { dot.hidden = true; prefetchText = null; trigger("dot"); }); // 预取由卡片接手，不取消
   }
 
   // ---------- 选取后出现小圆点，点一下打开卡片 ----------
@@ -106,10 +124,10 @@
       dot.hidden = false;
       schedulePrefetch(normalizeSelection(text));
     }, 10);
-  }, true);
-  document.addEventListener("mousedown", (e) => { if (!host || !e.composedPath().includes(host)) hideDot(); }, true);
-  document.addEventListener("keydown", hideDot, true);
-  addEventListener("scroll", hideDot, true);
+  }, CAP);
+  document.addEventListener("mousedown", (e) => { if (!host || !e.composedPath().includes(host)) hideDot(); }, CAP);
+  document.addEventListener("keydown", hideDot, CAP);
+  addEventListener("scroll", hideDot, CAP);
 
   function close() {
     if (!current) return;
@@ -120,8 +138,8 @@
     current = null;
     root.querySelector(".card").hidden = true;
   }
-  document.addEventListener("mousedown", (e) => { if (current && !e.composedPath().includes(host)) close(); }, true);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, true);
+  document.addEventListener("mousedown", (e) => { if (current && !e.composedPath().includes(host)) close(); }, CAP);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, CAP);
 
   const speak = (text, rate) => port?.postMessage({ type: "speak", text, rate: rate ?? current.rate });
 
@@ -205,12 +223,20 @@
     return `<div class="sec"><div class="h">生词</div>${c.words.map(wordHtml).join("")}</div>`;
   }
 
+  // 除错模式：卡片上的追踪时间线（步骤、相对毫秒、错误）
+  function timelineHtml(c) {
+    const rows = c.timeline.map((e) => `<div${e.error ? ' class="bad"' : ""}>+${e.ms}ms ${esc(e.step)}${e.error ? " — " + esc(e.error.message) : e.reason ? " — " + esc(e.reason) : ""}</div>`).join("");
+    return `<details class="senses tl"><summary>追踪 ${esc(c.traceId)}（${c.timeline.length} 步）</summary>${rows}</details>`;
+  }
+
   function cardHtml(c) {
     return `
       ${toolbarHtml(c)}
       ${scoreHtml(c)}
       <div class="tr" style="margin-top:6px;min-height:1.6em">${isLoading(c, "tr") ? placeholder("翻译中") : esc(c.translation)}</div>
       ${c.error ? `<div class="err">${esc(c.error)}</div>` : ""}
+      ${c.error || c.timedOut ? `<button class="btn dbg-copy" style="margin-top:4px">複製除錯報告</button> <span class="muted dbg-msg"></span>` : ""}
+      ${c.debug ? timelineHtml(c) : ""}
       ${c.offline ? `<div class="muted">⚡ 离线：部分区块改用本地词典与连音规则</div>` : ""}
       ${linkingSectionHtml(c)}
       ${vocabSectionHtml(c)}`;
@@ -252,6 +278,15 @@
     on(".play", () => speak(c.text));
     on(".stop", () => port?.postMessage({ type: "stop" }));
     on(".x", close);
+    on(".dbg-copy", async (el) => {
+      const msg = card.querySelector(".dbg-msg");
+      try {
+        const card0 = { traceId: c.traceId, timeline: c.timeline, rx: c.rx, error: c.error, sections: c.sec, textLength: c.text.length, page: location.origin };
+        const r = await chrome.runtime.sendMessage({ type: "ft-debug-report", card: card0 });
+        await navigator.clipboard.writeText(JSON.stringify(r?.report || { error: r?.error || "背景程式没有回应", card: card0 }, null, 2));
+        msg.textContent = "已複製 ✓";
+      } catch (e) { msg.textContent = "複製失敗：" + e.message; }
+    });
     on(".shadow", () => toggleShadowing(c));
     on(".myrec", () => port?.postMessage({ type: "rec-play" }));
     on(".ref", () => speak(c.text));
@@ -305,7 +340,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -366,10 +401,13 @@
     port.onDisconnect.addListener(() => { if (current === me) handlePortDisconnect(me); });
     port.onMessage.addListener((m) => {
       me.rx.received++;
-      if (current !== me) { me.rx.ignored++; me.rx.why = "卡片已换新"; return; }
+      const label = `recv ${m?.type}${m?.name ? " " + m.name : ""}${m?.failed ? " (failed)" : ""}`;
+      if (current !== me) { me.rx.ignored++; me.rx.why = "卡片已换新"; step(me, `${label} ignored`, { reason: me.rx.why }); return; }
+      step(me, label);
       try { handlePortMessage(me, m, t0); }
-      catch (e) { me.rx.errors++; me.rx.why = `${m?.type} ${m?.name || ""}: ${e.message}`; console.warn("[ft:content] port message failed", m?.type, e); }
+      catch (e) { me.rx.errors++; me.rx.why = `${m?.type} ${m?.name || ""}: ${e.message}`; me.timeline.push(FTTrace.error("content", me.traceId, `${label} handler error`, e)); render(); }
     });
+    step(me, "port connected");
     return true;
   }
 
@@ -386,7 +424,10 @@
     } catch (e) { console.warn("[ft:content] local translate failed", e); }
   }
 
-  async function trigger() {
+  // 卡片的追踪步骤：记录到 FTTrace，并放进卡片时间线（除错模式才显示）
+  const step = (me, name, extra) => { me.timeline.push(T(me.traceId, name, extra)); if (me.timeline.length > 60) me.timeline.shift(); };
+
+  async function trigger(via = "") {
     const sel = getSelection();
     const text = sel?.toString().replace(/\s+/g, " ").trim();
     if (!text) return;
@@ -395,16 +436,20 @@
     close();
     const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : { left: 20, bottom: 20, top: 20 };
     const me = (current = newCardState(text));
+    me.traceId = FTTrace.newId();
+    step(me, "trigger", { via, text: FTTrace.clip(text) });
+    chrome.storage.local.get("debugMode").then((r) => { if (current === me && r.debugMode) { me.debug = true; render(); } }).catch(() => {});
     position(rect);
     render();
     if (!connectPort(me, t0)) return;
-    console.log("[ft:content] enrich requested", text.length, "chars");
-    port.postMessage({ type: "enrich", text });
+    port.postMessage({ type: "enrich", text, traceId: me.traceId });
+    step(me, "enrich sent");
     // 保险：任何区块超过 SECTION_TIMEOUT_MS 还没回来，就改用本地后备并显示原因，绝不无限转圈
     setTimeout(() => {
       if (current !== me || allSectionsDone(me)) return;
       const late = SECTIONS.filter((n) => me.sec[n] === "loading");
-      console.warn("[ft:content] sections timed out", late);
+      step(me, "watchdog timeout", { late: late.join(",") });
+      me.timedOut = true;
       late.forEach((n) => applyFallback(me, n));
       if (!me.error) me.error = `部分结果超时（${late.join("、")}），已改用本地结果。`;
       render();
@@ -421,7 +466,8 @@
     await fetchLocalTranslation(me);
   }
 
-  chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) { prefetchText = null; hideDot(); trigger(); }
-  });
+  function onRuntimeMessage(msg) {
+    if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) { prefetchText = null; hideDot(); trigger("alt-t"); }
+  }
+  chrome.runtime.onMessage.addListener(onRuntimeMessage);
 })();

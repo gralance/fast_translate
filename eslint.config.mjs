@@ -2,7 +2,7 @@
 import globals from "globals";
 
 const shared = { FTUtil: "readonly", FT_DEFAULTS: "readonly", FTStore: "readonly", FTBackup: "readonly",
-  FTEnrich: "readonly", FTPhon: "readonly", FTBi: "readonly", pdfjsLib: "readonly" };
+  FTEnrich: "readonly", FTPhon: "readonly", FTBi: "readonly", FTTrace: "readonly", pdfjsLib: "readonly" };
 
 export default [
   { ignores: ["extension/lib/pdfjs/**", "node_modules/**", "bench/**"] },
