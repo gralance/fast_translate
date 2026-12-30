@@ -34,14 +34,14 @@ async function renderEngineStatus() {
     chromeTranslatorState(),
   ]);
   if (!st?.ok) { box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應"); return; }
-  const chromeOk = chrome$ === "available" || chrome$ === "downloadable" || chrome$ === "downloading";
+  const chromeOk = chrome$ === "available"; // 需下載的模型要先在這裡按按鈕下載（使用者手勢），網頁上才能用
   const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
   const model = FTEngine.LOCAL_MODELS[st.localModel];
   const line = (ok, text) => `<div>${ok ? "✅" : "⚪"} ${esc(text)}</div>`;
   box.innerHTML = [
     line(st.appUp && !!model, !model ? "本地模型：不使用" : `本地 App：${st.appUp ? "連線中" : "未連線"}（${model.label}）`),
     line(st.hasKey, `OpenAI API Key：${st.hasKey ? "已設定" : "未設定"}`),
-    line(chromeOk, `Chrome 內建翻譯：${{ available: "可用", downloadable: "可用（第一次使用時下載語言包）", downloading: "下載中", unsupported: "此 Chrome 不支援" }[chrome$] || "不支援英→中"}`),
+    line(chromeOk, `Chrome 內建翻譯：${{ available: "可用", downloadable: "需下載（按「進階 → 下載 Chrome 內建翻譯模型」）", downloading: "下載中", unsupported: "此 Chrome 不支援" }[chrome$] || "不支援英→中"}`),
     `<div style="margin-top:4px"><b>目前的翻譯順序：</b>${order.length ? order.map((e) => esc(FTEngine.longLabel(e))).join(" → ") : "（沒有可用的引擎）"}</div>`,
   ].join("");
   const b = $("noKey");
