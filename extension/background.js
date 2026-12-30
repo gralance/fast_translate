@@ -1,7 +1,7 @@
 // FastTranslate background service worker
 // 负责：快捷键 / 右键选单、调用大模型（streaming）、TTS、缓存、经 offscreen 播放与录音、跟读评分、每日备份
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
-importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js", "lib/lang.js");
+importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js", "lib/lang.js", "lib/limiter.js");
 
 const { LRU, bytesToBase64, extractJsonObject } = FTUtil;
 const LOG = "[ft:bg]";
@@ -282,19 +282,8 @@ const isOfflineError = (e) => !navigator.onLine || /Failed to fetch|NetworkError
 
 // 同时进行的模型请求上限（预取 + 点击共用；超过就排队，被中止的排队请求直接放弃）
 const MAX_CONCURRENT_LLM = 10;
-let llmActive = 0;
-const llmQueue = [];
-async function withLlmSlot(signal, fn) {
-  if (llmActive >= MAX_CONCURRENT_LLM) {
-    await new Promise((resolve, reject) => {
-      llmQueue.push(resolve);
-      signal?.addEventListener("abort", () => { const i = llmQueue.indexOf(resolve); if (i >= 0) llmQueue.splice(i, 1); reject(new DOMException("aborted", "AbortError")); });
-    });
-  }
-  llmActive++;
-  try { return await fn(); }
-  finally { llmActive--; llmQueue.shift()?.(); }
-}
+const llmLimiter = FTLimiter.create(MAX_CONCURRENT_LLM);
+const withLlmSlot = (signal, fn) => llmLimiter.run(signal, fn);
 
 // 一次非串流的大模型呼叫（区块要整块显示，串流没有好处）；回传文字
 const llmText = (s, system, user, opts = {}) => withLlmSlot(opts.signal, () => llmTextNow(s, system, user, opts));
