@@ -124,19 +124,30 @@ async function debugReport(card) {
     trace: card?.traceId ? traces.find((t) => t.id === card.traceId) || null : traces[0] || null, traces: traces.slice(0, 10), errors };
 }
 
-chrome.runtime.onInstalled.addListener(() => {
+const PAGE_MENU_ON = "中英對照此網頁", PAGE_MENU_OFF = "關閉中英對照";
+const bilingualTabs = new Set(); // 已开启整页中英对照的分页（右键选单显示「关闭」）
+const setPageMenuTitle = (tabId) => chrome.contextMenus.update("ft-page", { title: bilingualTabs.has(tabId) ? PAGE_MENU_OFF : PAGE_MENU_ON }, () => void chrome.runtime.lastError);
+chrome.tabs.onActivated.addListener(({ tabId }) => setPageMenuTitle(tabId));
+chrome.tabs.onRemoved.addListener((tabId) => bilingualTabs.delete(tabId));
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (info.status === "loading" && bilingualTabs.delete(tabId) && tab.active) setPageMenuTitle(tabId); });
+
+function createMenus() {
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "ft-page", title: "FastTranslate：整页双语对照（开 / 关）", contexts: ["page", "selection", "frame"] });
+    chrome.contextMenus.create({ id: "ft-page", title: PAGE_MENU_ON, contexts: ["page", "selection", "frame"] });
     chrome.contextMenus.create({ id: "ft-pdf", title: "FastTranslate：PDF 双语对照", contexts: ["page", "frame"], documentUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "file:///*.pdf", "file:///*.PDF", "*://*/*.PDF"] });
     chrome.contextMenus.create({ id: "ft-pdf-link", title: "FastTranslate：用双语对照打开这个 PDF", contexts: ["link"], targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"] });
   });
-});
+}
+chrome.runtime.onInstalled.addListener(createMenus);
+chrome.runtime.onStartup.addListener(createMenus);
 
 async function toggleBilingualPage(tab) {
   if (!tab?.id) return;
   if (isPdfUrl(tab.url)) return openPdfViewer(tab.url);
   try {
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/bitrans.js", "page.js"] });
+    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/bitrans.js", "lib/biqueue.js", "page.js"] });
+    if (res?.[0]?.result) bilingualTabs.add(tab.id); else bilingualTabs.delete(tab.id);
+    setPageMenuTitle(tab.id);
   } catch (e) {
     // 可能是 Chrome 内建 PDF 检视器（网址不以 .pdf 结尾）
     const ct = await fetch(tab.url, { method: "HEAD" }).then((r) => r.headers.get("content-type") || "").catch(() => "");
@@ -233,7 +244,8 @@ async function biTranslate(texts, context = "") {
   const todo = texts.map((_, i) => i).filter((i) => out[i] == null);
   if (!todo.length) return out;
   const items = todo.map((i) => texts[i]);
-  const content = await biTranslateViaLLM(await getSettings(), items, context);
+  const s = await getSettings();
+  const content = await withLlmSlot(null, () => biTranslateViaLLM(s, items, context)); // 与划词共用同时请求上限
   const arr = extractJsonObject(content)?.t;
   if (!Array.isArray(arr) || arr.length !== items.length) throw new Error("大模型译文数量不符");
   todo.forEach((i, k) => { out[i] = String(arr[k] || ""); if (out[i]) biCache.set(texts[i], out[i]); });

@@ -5,7 +5,7 @@
   S.on = true;
 
   const BLOCK = "p,li,h1,h2,h3,h4,h5,h6,blockquote,td,th,dd,dt,figcaption,caption,summary,div,section,article";
-  const SKIP = "script,style,noscript,code,pre,kbd,samp,textarea,input,select,svg,math,button,[contenteditable=''],[contenteditable=true],.ft-bi,fast-translate-root,nav [role=menu]";
+  const SKIP = "nav,[role=navigation],[role=menu],[role=menubar],[aria-hidden=true],script,style,noscript,code,pre,kbd,samp,textarea,input,select,svg,math,button,[contenteditable=''],[contenteditable=true],.ft-bi,fast-translate-root,nav [role=menu]";
   const BLOCK_TAGS = new Set(BLOCK.toUpperCase().split(",").concat(["UL", "OL", "TABLE", "TR", "TBODY", "FORM", "HEADER", "FOOTER", "MAIN", "ASIDE", "FIGURE", "HR"]));
 
   const style = document.createElement("style");
@@ -28,45 +28,47 @@
       if (el.dataset.ftbi || el.closest(SKIP)) continue;
       if (!isLeafBlock(el)) continue;
       const text = el.innerText?.replace(/\s+/g, " ").trim();
-      if (!text || text.length < 4 || text.length > 5000 || !FTBi.isEnglish(text)) continue;
+      if (!FTBiQueue.shouldTranslate(text)) continue;
       out.push(el);
     }
     return out;
   }
 
-  const BATCH_SIZE = 12; // 每次送翻译的段落数
-  const queue = new Set();
-  let timer = 0;
-  const io = new IntersectionObserver((ents) => {
-    for (const e of ents) if (e.isIntersecting) { io.unobserve(e.target); queue.add(e.target); }
-    clearTimeout(timer); timer = setTimeout(flush, 30);
-  }, { rootMargin: "800px 0px" });
-
-  async function flush() {
-    const els = [...queue]; queue.clear();
-    for (let i = 0; i < els.length; i += BATCH_SIZE) {
-      const batch = els.slice(i, i + BATCH_SIZE).filter((el) => el.isConnected && !el.dataset.ftbi);
-      if (!batch.length) continue;
-      const texts = batch.map((el) => el.innerText.replace(/\s+/g, " ").trim());
-      const spans = batch.map((el) => {
-        el.dataset.ftbi = "1";
-        const s = document.createElement("font");
-        s.className = "ft-bi ft-wait"; s.textContent = "…";
-        el.append(s); return s;
-      });
-      try {
-        const out = await FTBi.translate(texts, { context: document.title });
-        if (!S.on) return;
-        spans.forEach((s, k) => { if (out[k]) { s.textContent = out[k]; s.classList.remove("ft-wait"); } else s.remove(); });
-      } catch (e) {
-        console.warn("[ft:page] translate failed", e);
-        spans.forEach((s) => s.remove());
-        batch.forEach((el) => delete el.dataset.ftbi);
-        toast("翻译失败：" + e.message);
-        return;
-      }
+  // 只翻译视窗内与附近（上下各一屏）的段落；视窗内优先。多段合并一个请求，最多 3 个请求同时进行
+  const ids = new WeakMap(); const byId = new Map(); let nextId = 0;
+  const keyOf = (el) => { let k = ids.get(el); if (k == null) { k = ++nextId; ids.set(el, k); byId.set(k, el); } return k; };
+  const textOf = (el) => el.innerText.replace(/\s+/g, " ").trim();
+  let failed = false;
+  const queue = FTBiQueue.createQueue({ concurrency: 3, maxItems: 8, maxChars: 2400, run: async (items) => {
+    const els = items.map((it) => byId.get(it.key)).filter((el) => el?.isConnected && !el.dataset.ftbi);
+    if (!els.length || !S.on) return;
+    const texts = els.map(textOf); // 先取文字，再插入占位符
+    const spans = els.map((el) => {
+      io.unobserve(el); el.dataset.ftbi = "1";
+      const s = document.createElement("font");
+      s.className = "ft-bi ft-wait"; s.textContent = "…";
+      el.append(s); return s;
+    });
+    try {
+      const out = await FTBi.translate(texts, { context: document.title });
+      if (!S.on) return;
+      spans.forEach((s, k) => { if (out[k]) { s.textContent = out[k]; s.classList.remove("ft-wait"); } else s.remove(); });
+    } catch (e) {
+      console.warn("[ft:page] translate failed", e);
+      spans.forEach((s) => s.remove());
+      if (!failed) { failed = true; toast("翻译失败：" + e.message); setTimeout(() => { failed = false; }, 5000); }
     }
-  }
+  } });
+  const io = new IntersectionObserver((ents) => {
+    const vh = innerHeight;
+    for (const e of ents) {
+      const k = keyOf(e.target);
+      if (!e.isIntersecting) { queue.drop(k); continue; } // 捲走了还没送出：取消
+      const r = e.boundingClientRect;
+      queue.add(k, textOf(e.target), r.bottom > 0 && r.top < vh ? 0 : 1);
+    }
+    queue.pump();
+  }, { rootMargin: "100% 0px" });
 
   function scan(rootEl = document.body) { for (const el of candidates(rootEl)) io.observe(el); }
 
@@ -87,14 +89,16 @@
 
   S.off = () => {
     S.on = false;
-    io.disconnect(); mo.disconnect(); clearTimeout(timer); clearTimeout(mt);
+    io.disconnect(); mo.disconnect(); queue.clear(); clearTimeout(mt);
     document.querySelectorAll(".ft-bi").forEach((n) => n.remove());
     document.querySelectorAll("[data-ftbi]").forEach((n) => delete n.dataset.ftbi);
     style.remove();
-    toast("已关闭双语对照");
+    toast("已关闭中英对照");
   };
 
   scan();
   mo.observe(document.body, { childList: true, subtree: true });
-  toast("双语对照已开启（再按一次关闭）");
+  toast("中英对照已开启（再按一次关闭）");
 })();
+self.__ftPage.on; // executeScript 的回传值：目前是否开启
+
