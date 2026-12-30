@@ -46,7 +46,8 @@ jobs:
         id: chrome
         timeout-minutes: 5
         run: |
-          npx -y @puppeteer/browsers install chrome@stable --install-deps --path "$RUNNER_TEMP/chrome"
+          # No --install-deps: it needs root, and ubuntu-latest already ships Chrome's system libraries.
+          npx -y @puppeteer/browsers install chrome@stable --path "$RUNNER_TEMP/chrome"
           bin=$(find "$RUNNER_TEMP/chrome" -type f -name chrome -perm -u+x | head -1)
           test -x "$bin" || { echo "Chrome for Testing binary not found"; exit 1; }
           echo "path=$bin" >> "$GITHUB_OUTPUT"
