@@ -34,7 +34,20 @@ function replyWith(promise, reply, toOk) {
   return true;
 }
 
-chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+// 只接受本扩展自己的讯息（没有 externally_connectable；这里再确认 sender.id）。
+// 会改写资料或设定的动作只给扩展页面（设定页/欢迎页）：content script 跑在任意网页上，不该能触发还原备份等
+const EXT_ORIGIN = chrome.runtime.getURL("");
+const fromSelf = (sender) => sender?.id === chrome.runtime.id;
+const fromExtPage = (sender) => fromSelf(sender) && String(sender.url || "").startsWith(EXT_ORIGIN);
+const PRIVILEGED = new Set(["backup-now", "backup-restore", "ft-self-heal"]);
+
+chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  if (!fromSelf(sender)) return;
+  if (PRIVILEGED.has(msg?.type) && !fromExtPage(sender)) {
+    console.warn(LOG, "rejected privileged message from", sender.url, msg.type);
+    reply({ ok: false, error: "not allowed" });
+    return;
+  }
   switch (msg?.type) {
     case "backup-now": return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
     case "backup-restore": return replyWith(FTBackup.restore(msg.data).then(migrateSettings), reply, () => ({}));
@@ -194,7 +207,7 @@ function portPoster(port, signal) {
 }
 
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== "ft") return;
+  if (port.name !== "ft" || !fromSelf(port.sender)) return;
   const ctrl = new AbortController();
   const post = portPoster(port, ctrl.signal);
   port.onDisconnect.addListener(() => { ctrl.abort(); cardPorts.delete(post); }); // 卡片关闭：中止进行中的大模型请求
