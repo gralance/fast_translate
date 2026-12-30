@@ -42,6 +42,7 @@
   const queue = FTBiQueue.createQueue({ concurrency: 3, maxItems: 8, maxChars: 2400, run: async (items) => {
     const els = items.map((it) => byId.get(it.key)).filter((el) => el?.isConnected && !el.dataset.ftbi);
     if (!els.length || !S.on) return;
+    const texts = els.map(textOf); // 先取文字，再插入占位符
     const spans = els.map((el) => {
       io.unobserve(el); el.dataset.ftbi = "1";
       const s = document.createElement("font");
@@ -49,7 +50,7 @@
       el.append(s); return s;
     });
     try {
-      const out = await FTBi.translate(els.map(textOf), { context: document.title });
+      const out = await FTBi.translate(texts, { context: document.title });
       if (!S.on) return;
       spans.forEach((s, k) => { if (out[k]) { s.textContent = out[k]; s.classList.remove("ft-wait"); } else s.remove(); });
     } catch (e) {
