@@ -1,0 +1,41 @@
+// Fast headless smoke test (npm run e2e, target < 20 s): one browser, local page, stubbed translator (no app, no paid API).
+// Select text → card shows a Chinese translation + linked IPA, with no section timeout. The full suite is npm run e2e:full.
+import http from "node:http";
+import fs from "node:fs";
+import * as L from "./lib.mjs";
+
+const T0 = Date.now();
+const TEXT = "When the old lighthouse keeper finally retired, the villagers gathered at the harbor to thank him.";
+const page$ = `<!doctype html><meta charset=utf-8><body style="font:18px Georgia;margin:40px"><p>${TEXT}</p></body>`;
+// stands in for the lecture-transcriber /api/ext/translate endpoint
+const srv = http.createServer((q, r) => {
+  if (q.url === "/api/ext/translate") { r.writeHead(200, { "content-type": "application/json" }); return r.end(JSON.stringify({ text: "當老燈塔看守人終於退休時，村民們聚集在港口感謝他。" })); }
+  r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(page$);
+});
+await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+const port = srv.address().port;
+
+const udd = L.tmpDir("ft-smoke-prof-"), ext = L.tmpDir("ft-smoke-ext-");
+L.exportExtension(ext, null);
+L.patchForTest(ext, port);
+const browser = await L.launch(udd);
+let ok = false, detail = "";
+try {
+  const { sw } = await L.install(browser, ext, []);
+  await sw.evaluate(() => chrome.storage.local.set({ trEngine: "local-1.8b", linkEngine: "rules", senseEngine: "dict", openaiKey: "", prefetchAudio: false, ttsEngine: "system" }));
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "domcontentloaded" });
+  await L.waitReady(page, 5000);
+  await L.dragSelect(page, "p", 0, 30);
+  if (!(await L.clickDot(page, 3000))) throw new Error("selection dot not shown");
+  const r = await L.waitCard(page, (c) => c.visible && c.spinners === 0 && L.cjkCount(c.tr) >= 4 && !!c.ipa, 8000);
+  const c = r.card;
+  ok = r.ok && !/超时/.test(c.err);
+  detail = `${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}"`;
+} catch (e) { detail = e.message; }
+await browser.close().catch(() => {});
+srv.close();
+fs.rmSync(udd, { recursive: true, force: true });
+fs.rmSync(ext, { recursive: true, force: true });
+console.log(`${ok ? "PASS" : "FAIL"} smoke: card shows Chinese translation + linked IPA, no timeout — ${detail} (${((Date.now() - T0) / 1000).toFixed(1)} s)`);
+process.exit(ok ? 0 : 1);

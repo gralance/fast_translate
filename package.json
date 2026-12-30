@@ -8,8 +8,9 @@
   },
   "scripts": {
     "test": "npm run lint && node --test tests/*.test.js",
-    "e2e": "node tests/e2e/run.mjs",
-    "lint": "eslint extension tests"
+    "e2e": "node tests/e2e/smoke.mjs",
+    "lint": "eslint extension tests",
+    "e2e:full": "node tests/e2e/run.mjs"
   },
   "repository": {
     "type": "git",

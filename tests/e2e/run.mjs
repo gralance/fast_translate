@@ -1,6 +1,6 @@
 // FastTranslate end-to-end suite: real Chrome + the real extension + a private lecture-transcriber instance.
 // A case only passes when the CARD the user sees shows the expected content (translation, IPA, linking, errors).
-//   npm run e2e                       all scenarios (local-model ones are skipped if ../lecture-transcriber is missing)
+//   npm run e2e:full                  all scenarios (npm run e2e is the fast smoke test) (local-model ones are skipped if ../lecture-transcriber is missing)
 //   OPENAI_API_KEY=... npm run e2e    also runs the real LLM scenario (key read from env only, never from files)
 //   E2E_UPGRADE_REFS="92f2981 2e16b11" npm run e2e    upgrade-path refs (default: 2e16b11)
 // Never touches the user's Chrome profile or the user's app on :5317 — temp dirs and free ports only.
