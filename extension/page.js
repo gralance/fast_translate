@@ -41,6 +41,9 @@
   const keyOf = (el) => { let k = ids.get(el); if (k == null) { k = ++nextId; ids.set(el, k); byId.set(k, el); } return k; };
   const textOf = (el) => el.innerText.replace(/\s+/g, " ").trim();
   let failed = false;
+  // 开始时与引擎改变时（例如本地 App 关掉 → 改用 OpenAI）提示目前用哪个翻译引擎
+  let engine = "";
+  const onEngine = (e) => { if (e !== engine) { engine = e; toast(`中英對照：使用${e}`); } };
   // 一批卡住（翻译器 / 背景没回应）就会永久占住并发名额，之后捲动的新内容都不会再翻：每批限时
   const BATCH_TIMEOUT_MS = 10000; // 本地翻译通常 < 1 s；超过 10 s 视为卡住，放弃
   const PAGE_CONCURRENCY = 10; // 最多同时 10 批（本地翻译免费；大模型另受背景的同时请求上限 10 约束）
@@ -56,7 +59,7 @@
       el.append(s); return s;
     });
     try {
-      const out = await withTimeout(FTBi.translate(texts, { context: document.title }), BATCH_TIMEOUT_MS);
+      const out = await withTimeout(FTBi.translate(texts, { context: document.title, onEngine }), BATCH_TIMEOUT_MS);
       if (!S.on) return;
       spans.forEach((s, k) => { if (out[k]) { s.textContent = out[k]; s.classList.remove("ft-wait"); } else s.remove(); });
     } catch (e) {
@@ -86,10 +89,13 @@
     clearTimeout(mt); mt = setTimeout(() => scan(), 400);
   });
 
+  // 同时有好几个提示（开启 + 引擎）时往上叠，不互相盖住
   function toast(msg) {
     const t = document.createElement("div");
     t.textContent = msg;
-    t.style.cssText = "position:fixed;z-index:2147483647;right:16px;bottom:16px;background:#1f2328;color:#fff;padding:8px 14px;border-radius:8px;font:13px -apple-system,'PingFang TC',sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+    t.dataset.ftToast = "1";
+    const bottom = 16 + 44 * document.querySelectorAll("[data-ft-toast]").length;
+    t.style.cssText = `position:fixed;z-index:2147483647;right:16px;bottom:${bottom}px;background:#1f2328;color:#fff;padding:8px 14px;border-radius:8px;font:13px -apple-system,'PingFang TC',sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)`;
     document.documentElement.append(t);
     setTimeout(() => t.remove(), 2200);
   }

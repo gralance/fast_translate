@@ -53,9 +53,11 @@ test("extractJsonObject finds the object inside chatter", () => {
   assert.strictEqual(extractJsonObject(undefined), null);
 });
 
-test("FT_DEFAULTS keeps OpenAI as default provider", () => {
-  assert.strictEqual(globalThis.FT_DEFAULTS.provider, "openai");
-  assert.ok(Object.isFrozen(globalThis.FT_DEFAULTS));
+test("FT_DEFAULTS: local HY-MT 1.8B first, no removed provider settings", () => {
+  const d = globalThis.FT_DEFAULTS;
+  assert.strictEqual(d.localModel, "1.8b");
+  for (const k of globalThis.FTSettings.REMOVED) assert.ok(!(k in d), k);
+  assert.ok(Object.isFrozen(d));
 });
 
 test("FTBi.needsTranslation", () => {

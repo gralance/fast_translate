@@ -9,7 +9,7 @@ const bgGlobals = Object.fromEntries(fs.readdirSync("extension/bg").flatMap((f) 
 }));
 
 const shared = { FTUtil: "readonly", FT_DEFAULTS: "readonly", FTStore: "readonly", FTBackup: "readonly",
-  FTEnrich: "readonly", FTPhon: "readonly", FTBi: "readonly", FTLang: "readonly", FTBiQueue: "readonly", FTTrace: "readonly", FTLimiter: "readonly", FTZh: "readonly", FTSegment: "readonly", pdfjsLib: "readonly" };
+  FTEnrich: "readonly", FTPhon: "readonly", FTBi: "readonly", FTLang: "readonly", FTBiQueue: "readonly", FTTrace: "readonly", FTLimiter: "readonly", FTEngine: "readonly", FTSettings: "readonly", FTZh: "readonly", FTSegment: "readonly", pdfjsLib: "readonly" };
 
 export default [
   { ignores: ["extension/lib/pdfjs/**", "extension/lib/vendor/**", "node_modules/**", "bench/**"] },

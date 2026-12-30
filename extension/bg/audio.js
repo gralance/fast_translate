@@ -1,12 +1,12 @@
-// 朗读：TTS 引擎选择、云端合成（OpenAI / Google）、OpenAI Realtime、经 offscreen 播放
+// 朗读：TTS 引擎选择、云端合成（OpenAI）、OpenAI Realtime、经 offscreen 播放
 /* exported audioCache, ensureOffscreen, resetOffscreen, toOffscreen, pauseAudio, stopAudio, cardPorts, notifyAudioEnded, pickTts, isRealtime, synth, realtimeMsg, speak, handleSpeak */
 const audioCache = new FTUtil.LRU(100);     // engine|voice|rate|text -> Promise<base64>
 // =====================================================================
 // TTS
 // =====================================================================
 function pickTts(s) {
-  if (s.ttsEngine === "auto") return s.openaiKey ? "openai" : s.googleKey ? "google" : "system";
-  return s.ttsEngine;
+  if (s.ttsEngine === "auto" || s.ttsEngine === "openai") return s.openaiKey ? "openai" : "system";
+  return "system";
 }
 
 const TTS_INSTR = "Speak in a natural General American accent at a relaxed conversational pace, with natural connected speech (linking, flapping, reductions) like a native speaker.";
@@ -45,32 +45,17 @@ async function synthOpenAI(text, rate, s) {
   return FTUtil.bytesToBase64(new Uint8Array(await res.arrayBuffer()));
 }
 
-async function synthGoogle(text, rate, s) {
-  const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(s.googleKey)}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      input: { text },
-      voice: { languageCode: "en-US", name: s.voice },
-      audioConfig: { audioEncoding: "MP3", speakingRate: rate },
-    }),
-  });
-  if (!res.ok) throw await httpError("Google TTS", res, 200);
-  return (await res.json()).audioContent;
-}
-
 // 云端 TTS → base64 MP3；内存缓存 promise（并发同句只打一次 API），并持久存到 IndexedDB
 function synth(text, rate, s) {
   const engine = pickTts(s);
   if (engine === "system") return Promise.reject(new Error("system"));
-  const voice = engine === "openai" ? s.openaiTtsModel + s.openaiVoice : s.voice;
-  const key = `${engine}|${voice}|${rate}|${text}`;
+  const key = `${engine}|${s.openaiTtsModel + s.openaiVoice}|${rate}|${text}`;
   let p = audioCache.get(key);
   if (!p) {
     p = (async () => {
       const disk = await FTStore.get("audio", key);
       if (disk?.b64) return disk.b64;
-      const b64 = await (engine === "openai" ? synthOpenAI(text, rate, s) : synthGoogle(text, rate, s));
+      const b64 = await synthOpenAI(text, rate, s);
       FTStore.put("audio", key, { b64, ts: Date.now() });
       return b64;
     })();

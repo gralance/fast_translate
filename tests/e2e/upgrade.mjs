@@ -38,7 +38,7 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     const { id, sw: oldSw } = await L.install(browser, ext, logs);
     step = "const opt = await"; const opt = await browser.newPage();
     await opt.goto(`chrome-extension://${id}/options.html`, { waitUntil: "load" });
-    await opt.evaluate(() => chrome.storage.local.set({ provider: "openai", openaiKey: "sk-test-fake-key-0000", trEngine: "local-1.8b" }));
+    await opt.evaluate(() => chrome.storage.local.set({ provider: "openai", openaiKey: "sk-test-fake-key-0000", trEngine: "local-7b", anthropicKey: "sk-ant-old", googleKey: "AIza-old" }));
     await opt.close();
     const page = await browser.newPage();
     step = "await page.goto(pageUrl"; await page.goto(pageUrl, { waitUntil: "load" });
@@ -63,6 +63,10 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     const newVer = await sw.evaluate(() => chrome.runtime.getManifest().version);
     const keyKept = (await sw.evaluate(() => chrome.storage.local.get("openaiKey"))).openaiKey === "sk-test-fake-key-0000";
     add("reloaded in place, settings kept", (newVer !== oldVer || ref === "HEAD") && keyKept, `${oldVer} → ${newVer}, key kept=${keyKept}`);
+    // 0.9.0 migration: trEngine local-7b → localModel 7b; Claude / Google settings deleted
+    const st = await sw.evaluate(() => chrome.storage.local.get(null));
+    const gone = ["provider", "trEngine", "anthropicKey", "googleKey"].filter((k) => k in st);
+    add("settings migrated (local-7b → 7b, removed providers deleted)", st.localModel === "7b" && !gone.length, `localModel=${st.localModel} left=[${gone}]`);
 
     // 3a. already-open tab, no refresh
     await page.bringToFront();

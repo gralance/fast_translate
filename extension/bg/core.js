@@ -8,13 +8,12 @@ async function getSettings() {
   const s = { ...FT_DEFAULTS, ...(await chrome.storage.local.get(FT_DEFAULTS)) };
   // 防呆：空值或无效值一律回到默认
   for (const k in FT_DEFAULTS) if (typeof FT_DEFAULTS[k] === "string" && !s[k] && FT_DEFAULTS[k]) s[k] = FT_DEFAULTS[k];
-  if (!["openai", "claude"].includes(s.provider)) s.provider = s.openaiKey ? "openai" : "claude";
   return s;
 }
 
-// 目前供应商有没有金钥（决定能否改用大模型）
-const hasLlmKey = (s) => !!(s.provider === "claude" ? s.anthropicKey : s.openaiKey);
-const llmLabel = (s) => (s.provider === "claude" ? s.claudeModel : s.openaiModel);
+// 有没有 OpenAI 金钥（决定连音 / 生词等区块能否用大模型；没有就用本地规则 / 词典）
+const hasLlmKey = (s) => !!s.openaiKey;
+const llmLabel = (s) => s.openaiModel;
 
 const OFFSCREEN_TIMEOUT_MS = 4000;
 const SECTION_TIMEOUT_MS = 12000;

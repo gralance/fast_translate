@@ -40,7 +40,7 @@ export function patchForTest(dir, appPort) {
     .replace(/(\(\(\) => \{\n)/, '$1  document.documentElement.setAttribute("data-ft-ready", chrome.runtime.getManifest().version);\n'));
   edit("background.js", (s) => s.replace(/const LOCAL_SERVER = "http:\/\/127\.0\.0\.1:5317"/, `var LOCAL_SERVER = "http://127.0.0.1:${appPort}"`)
     .replaceAll("127.0.0.1:5317", `127.0.0.1:${appPort}`));
-  edit("bg/llm.js", (s) => s.replace(/const LOCAL_SERVER = "http:\/\/127\.0\.0\.1:5317"/, `var LOCAL_SERVER = "http://127.0.0.1:${appPort}"`)
+  for (const f of ["bg/llm.js", "bg/translate.js"]) edit(f, (s) => s.replace(/const LOCAL_SERVER = "http:\/\/127\.0\.0\.1:5317"/, `var LOCAL_SERVER = "http://127.0.0.1:${appPort}"`)
     .replaceAll("127.0.0.1:5317", `127.0.0.1:${appPort}`));
   edit("manifest.json", (s) => s.replaceAll("127.0.0.1:5317", `127.0.0.1:${appPort}`));
 }

@@ -1,5 +1,7 @@
 // Fast headless smoke test (npm run e2e, target < 5 s): one browser, local page, stubbed translator (no app, no paid API).
-// Select text → card shows a Chinese translation + linked IPA, with no section timeout. The full suite is npm run e2e:full.
+// Select text → card shows a Chinese translation + linked IPA + the engine tag, with no section timeout.
+// Bilingual page: app up → local model (toast names it); app down + no key → Chrome built-in, or a clear error when headless has none.
+// The full suite is npm run e2e:full.
 import http from "node:http";
 import fs from "node:fs";
 import * as L from "./lib.mjs";
@@ -34,7 +36,7 @@ let ok = false, detail = "";
 try {
   
   const { sw } = await L.install(browser, ext, []);
-  await sw.evaluate(() => chrome.storage.local.set({ trEngine: "local-1.8b", linkEngine: "rules", senseEngine: "dict", openaiKey: "", prefetchAudio: false, ttsEngine: "system" }));
+  await sw.evaluate(() => chrome.storage.local.set({ localModel: "1.8b", linkEngine: "rules", senseEngine: "dict", openaiKey: "", prefetchAudio: false, ttsEngine: "system" }));
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "domcontentloaded" });
   await L.waitReady(page, 5000);
@@ -42,6 +44,7 @@ try {
   if (!(await L.clickDot(page, 3000))) throw new Error("selection dot not shown");
   const r = await L.waitCard(page, (c) => c.visible && c.spinners === 0 && L.cjkCount(c.tr) >= 4 && !!c.ipa, 8000);
   const c = r.card;
+  const tagOk = /HY-MT 1\.8B$/.test(c.tr);
   // toolbar: ⏸ toggles to ▶ and back
   const btn = () => page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector(".pause")?.textContent || "");
   const clickBtn = () => page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector(".pause").click());
@@ -60,13 +63,27 @@ try {
   // bilingual page on a ja/es/en/zh page: Chrome Translator is unavailable headless → local model with detected source language
   seenLangs.length = 0;
   await page.goto(`http://127.0.0.1:${port}/multi`, { waitUntil: "domcontentloaded" });
-  await sw.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); await self.toggleBilingualPage(tab); });
+  const toggle = () => sw.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); await self.toggleBilingualPage(tab); });
+  const toasts = () => page.evaluate(() => [...document.querySelectorAll("[data-ft-toast]")].map((t) => t.textContent).join(" | "));
+  await toggle();
   await page.waitForFunction(() => document.querySelectorAll(".ft-bi:not(.ft-wait)").length >= 3, { timeout: 4000 }).catch(() => {});
+  const toastUp = await toasts();
   const bi = await page.evaluate(() => [...document.querySelectorAll("p")].map((p) => !!p.querySelector(".ft-bi:not(.ft-wait)")));
   const langs = [...seenLangs].sort().join(",");
-  const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja";
-  ok = r.ok && !/超时/.test(c.err) && pauseOk && vocabOk && multiOk;
-  detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} | ${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
+  const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja" && /中英對照：使用本地 HY-MT 1\.8B/.test(toastUp);
+  // app down + no OpenAI key: the background skips both at once (connection refused) → Chrome built-in, or a clear error if headless has no Translator
+  const deadPort = await L.freeBase(1);
+  // eslint-disable-next-line no-undef -- runs in the service worker (test patch: `var` in bg/translate.js)
+  await sw.evaluate((u) => { LOCAL_SERVER = u; }, `http://127.0.0.1:${deadPort}`);
+  await page.goto(`http://127.0.0.1:${port}/multi?down`, { waitUntil: "domcontentloaded" });
+  const tDown = Date.now();
+  await toggle();
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-ft-toast]")].some((t) => /Chrome 內建|沒有可用的翻譯引擎/.test(t.textContent)), { timeout: 4000 }).catch(() => {});
+  const toastDown = await toasts(), downMs = Date.now() - tDown;
+  const downBuiltin = /中英對照：使用Chrome 內建翻譯/.test(toastDown);
+  const downOk = (downBuiltin || /沒有可用的翻譯引擎/.test(toastDown)) && downMs < 3000;
+  ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk;
+  detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();

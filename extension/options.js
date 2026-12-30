@@ -2,7 +2,7 @@
 const DEFAULTS = FT_DEFAULTS;
 const $ = (id) => document.getElementById(id);
 const esc = FTUtil.escapeHtml;
-const KEYS = ["openaiKey", "anthropicKey", "googleKey"];
+const KEYS = ["openaiKey"];
 const mask = (k) => (k ? `已儲存（••••${k.slice(-4)}）` : "未設定");
 
 // ---------- 分頁（hash） ----------
@@ -17,11 +17,40 @@ addEventListener("hashchange", showTab); showTab();
 let cur = {};
 function renderKeys() {
   for (const k of KEYS) { const st = $(k + "-state"); st.textContent = mask(cur[k]); st.classList.toggle("none", !cur[k]); }
-  const need = cur.provider === "claude" ? "anthropicKey" : "openaiKey";
-  const b = $("noKey");
-  b.hidden = !!cur[need];
-  b.textContent = `尚未設定 ${cur.provider === "claude" ? "Anthropic" : "OpenAI"} API Key：選字卡片的大模型功能將無法使用，請在下方貼上金鑰。`;
 }
+
+// ---------- 翻譯引擎狀態（即時）：本地 App、OpenAI Key、Chrome 內建 → 實際的引擎順序 ----------
+async function chromeTranslatorState() {
+  if (!("Translator" in self)) return "unsupported";
+  try {
+    const a = await Translator.availability({ sourceLanguage: "en", targetLanguage: "zh-Hant" });
+    return a !== "unavailable" ? a : await Translator.availability({ sourceLanguage: "en", targetLanguage: "zh" });
+  } catch { return "unavailable"; }
+}
+async function renderEngineStatus() {
+  const box = $("engineStatus");
+  const [st, chrome$] = await Promise.all([
+    chrome.runtime.sendMessage({ type: "ft-engine-status" }).catch((e) => ({ ok: false, error: e.message })),
+    chromeTranslatorState(),
+  ]);
+  if (!st?.ok) { box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應"); return; }
+  const chromeOk = chrome$ === "available" || chrome$ === "downloadable" || chrome$ === "downloading";
+  const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
+  const model = FTEngine.LOCAL_MODELS[st.localModel];
+  const line = (ok, text) => `<div>${ok ? "✅" : "⚪"} ${esc(text)}</div>`;
+  box.innerHTML = [
+    line(st.appUp && !!model, !model ? "本地模型：不使用" : `本地 App：${st.appUp ? "連線中" : "未連線"}（${model.label}）`),
+    line(st.hasKey, `OpenAI API Key：${st.hasKey ? "已設定" : "未設定"}`),
+    line(chromeOk, `Chrome 內建翻譯：${{ available: "可用", downloadable: "可用（第一次使用時下載語言包）", downloading: "下載中", unsupported: "此 Chrome 不支援" }[chrome$] || "不支援英→中"}`),
+    `<div style="margin-top:4px"><b>目前的翻譯順序：</b>${order.length ? order.map((e) => esc(FTEngine.longLabel(e))).join(" → ") : "（沒有可用的引擎）"}</div>`,
+  ].join("");
+  const b = $("noKey");
+  b.hidden = order.length > 0 && order[0].id !== "chrome";
+  b.textContent = order.length ? "本地 App 未連線、也沒有 OpenAI API Key：翻譯將使用 Chrome 內建翻譯（品質較差）。請開啟課堂逐字稿 App，或在下方貼上 OpenAI 金鑰。"
+    : "沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在下方貼上 OpenAI API Key。";
+}
+$("recheck").onclick = renderEngineStatus;
+const STATUS_KEYS = ["localModel", "openaiKey", "openaiModel"];
 function fillForm(s) {
   for (const k in DEFAULTS) {
     const el = $(k);
@@ -31,12 +60,16 @@ function fillForm(s) {
     if (el.tagName === "SELECT" && el.value !== s[k]) el.value = DEFAULTS[k]; // 舊值已不在選單中
   }
 }
-chrome.storage.local.get(DEFAULTS, (s) => { cur = s; fillForm(s); renderKeys(); });
+chrome.storage.local.get(DEFAULTS, (s) => { cur = s; fillForm(s); renderKeys(); renderEngineStatus(); });
+setInterval(() => { if (!document.hidden) renderEngineStatus(); }, 10000); // App 開關時自動更新
 
 // ---------- 自動儲存 ----------
 let flashT;
 function flash() { $("saved").classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => $("saved").classList.remove("show"), 1200); }
-async function save(o) { Object.assign(cur, o); await chrome.storage.local.set(o); renderKeys(); flash(); }
+async function save(o) {
+  Object.assign(cur, o); await chrome.storage.local.set(o); renderKeys(); flash();
+  if (Object.keys(o).some((k) => STATUS_KEYS.includes(k))) renderEngineStatus();
+}
 
 // 栏位 → 储存值；金钥留空時絕不覆寫已存的金鑰（回传 null＝不储存）
 function fieldValue(k, el) {
@@ -68,14 +101,16 @@ $("test").onclick = () => {
 };
 $("dl").onclick = async () => {
   const t = $("tmsg");
-  if (!("Translator" in self)) { t.textContent = "此 Chrome 不支援內建翻譯（Translator API）。不影響使用：翻譯由本地模型或 AI 負責，內建翻譯只是離線時的備用。"; return; }
-  const opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
+  if (!("Translator" in self)) { t.textContent = "此 Chrome 不支援內建翻譯（Translator API）。不影響使用：翻譯由本地模型或 OpenAI 負責，內建翻譯只是最後的備用。"; return; }
+  let opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
   try {
-    const a = await Translator.availability(opts);
-    if (a === "unavailable") { t.textContent = "Chrome 內建翻譯不支援 英→繁中。不影響使用：翻譯由本地模型或 AI 負責，內建翻譯只是離線時的備用。"; return; }
+    let a = await Translator.availability(opts);
+    if (a === "unavailable") { opts = { ...opts, targetLanguage: "zh" }; a = await Translator.availability(opts); } // 只支援簡體：譯文會再轉成繁體
+    if (a === "unavailable") { t.textContent = "Chrome 內建翻譯不支援 英→中。不影響使用：翻譯由本地模型或 OpenAI 負責，內建翻譯只是最後的備用。"; return; }
     t.textContent = a === "available" ? "已就緒 ✓" : "下載中…";
     const tr = await Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => (t.textContent = `下載中 ${Math.round(e.loaded * 100)}%`)); } });
     t.textContent = "已就緒 ✓ 測試：" + (await tr.translate("Hello, how are you?"));
+    renderEngineStatus();
   } catch (e) { t.textContent = "失敗：" + e.message; }
 };
 

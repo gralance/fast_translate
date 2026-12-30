@@ -20,9 +20,10 @@
   };
   FTTrace.captureGlobalErrors("content", (where) => where.includes(chrome.runtime.getURL("")));
 
-  // 本地翻译（Chrome Translator API，en → zh-Hant，离线可用）：与双语对照共用 lib/bitrans.js
-  const { getTranslator } = FTBi;
-  getTranslator();
+  // Chrome 内建翻译（Translator API，离线可用）：引擎链的最后手段（本地 App 与 OpenAI 都不能用时）；与双语对照共用 lib/bitrans.js
+  FTBi.getTranslator();
+  const CHROME_TAG = "Chrome 內建";
+  const noEngineMsg = (me) => `${me.trError || "沒有可用的翻譯引擎"}。請開啟課堂逐字稿 App，或在設定頁填入 OpenAI API Key（此 Chrome 的內建翻譯也無法使用）。`;
 
   // 选取文字时预热（启动本地词典）
   let warmed = 0;
@@ -239,7 +240,7 @@
     return `
       ${toolbarHtml(c)}
       ${scoreHtml(c)}
-      <div class="tr" style="margin-top:6px;min-height:1.6em">${isLoading(c, "tr") ? placeholder("翻译中") : esc(c.translation)}</div>
+      <div class="tr" style="margin-top:6px;min-height:1.6em">${isLoading(c, "tr") ? placeholder("翻译中") : esc(c.translation)}${c.translation && c.trEngine ? ` <span class="tag eng">${esc(c.trEngine)}</span>` : ""}</div>
       ${c.error ? `<div class="err">${esc(c.error)}</div>` : ""}
       ${c.error || c.timedOut ? `<button class="btn dbg-copy" style="margin-top:4px">複製除錯報告</button> <span class="muted dbg-msg"></span>` : ""}
       ${c.debug ? timelineHtml(c) : ""}
@@ -347,7 +348,7 @@
 
   // 区块完成：整块套用
   function applySection(me, name, data) {
-    if (name === "tr") { me.translation = data.text; me.llmTranslated = true; }
+    if (name === "tr") { me.translation = data.text; me.trEngine = data.engine || ""; }
     else if (name === "ipa") me.ipa = data;
     else if (name === "link") me.linking = data.items || [];
     else if (name === "vocab") me.words = data.words || [];
@@ -357,7 +358,7 @@
   // 区块失败：改用本地后备（离线词典 / 规则 / Chrome 内建翻译）
   function applyFallback(me, name) {
     const d = me.localData;
-    if (name === "tr") me.translation = me.localTranslation || "";
+    if (name === "tr") { me.translation = me.localTranslation || ""; me.trEngine = me.translation ? CHROME_TAG : ""; }
     else if (name === "ipa") me.ipa = d?.ipa || null;
     else if (name === "link") me.linking = d?.linking || [];
     else if (name === "vocab") me.words = (d?.words || []).map((w) => ({ ...w, senses: [], pick: 0 }));
@@ -366,7 +367,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, timedOut: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, vocabOpen: true, linkOpen: true, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, timedOut: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, vocabOpen: true, linkOpen: true, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "", builtinDone: false, trEngine: "", trError: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -380,7 +381,9 @@
       case "section":
         if (m.failed) {
           applyFallback(me, m.name);
-          if (m.offline) me.offline = true; else if (!me.error) me.error = m.message;
+          // 翻译：本地 App 与 OpenAI 都不能用是正常情况（改用 Chrome 内建）；内建也没有结果才显示错误
+          if (m.name === "tr" && m.noEngine) { me.trError = m.message; if (me.builtinDone && !me.translation) me.error = noEngineMsg(me); }
+          else if (m.offline) me.offline = true; else if (!me.error) me.error = m.message;
         } else applySection(me, m.name, m.data);
         if (allSectionsDone(me)) me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
         break;
@@ -441,17 +444,19 @@
     return true;
   }
 
-  // Chrome 内建翻译：只当 AI 失败时的后备，不先显示
+  // Chrome 内建翻译：只当本地模型与 OpenAI 都失败时的后备，不先显示
   async function fetchLocalTranslation(me) {
-    try {
-      const tr = await getTranslator(FTLang.guess(me.text).replace(/^auto$/, "en"));
-      if (!tr || current !== me || me.llmTranslated) return;
-      const out = await tr.translate(me.text);
-      if (current !== me) return;
-      me.localTranslation = out;
-      // AI 已经失败/离线、而本地翻译比较晚才好：补上后备译文
-      if (me.sec.tr === "fallback" && !me.translation) { me.translation = out; render(); }
-    } catch (e) { console.warn("[ft:content] local translate failed", e); }
+    let out = null;
+    try { out = await FTBi.translateBuiltin(me.text, FTLang.guess(me.text).replace(/^auto$/, "en")); }
+    catch (e) { console.warn("[ft:content] built-in translate failed", e); }
+    if (current !== me) return;
+    me.builtinDone = true;
+    me.localTranslation = out || "";
+    if (me.sec.tr !== "fallback" || me.translation) return;
+    // 背景引擎已经失败、而内建翻译比较晚才好：补上后备译文（没有结果就说明原因）
+    if (out) { me.translation = out; me.trEngine = CHROME_TAG; }
+    else if (!me.error) me.error = noEngineMsg(me);
+    render();
   }
 
   // 卡片的追踪步骤：记录到 FTTrace，并放进卡片时间线（除错模式才显示）

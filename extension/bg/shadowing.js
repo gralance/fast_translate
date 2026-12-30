@@ -28,7 +28,7 @@ function evalHint(text, ref) {
 
 async function evaluate(text, ref, wavB64) {
   const s = await getSettings();
-  if (!s.openaiKey) throw new Error("跟读评分需要 OpenAI API Key（Claude 目前不支持音频输入）");
+  if (!s.openaiKey) throw new Error("跟读评分需要 OpenAI API Key");
   const body = {
     model: s.evalModel,
     modalities: ["text"],

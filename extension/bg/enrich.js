@@ -1,20 +1,23 @@
 // 划词卡片：分区块并行（tr 翻译 / ipa 本地词典 / link 连音 / vocab 生词）
 //   每个区块是独立的请求，完成一个就整块送给卡片（不逐字显示）
-//   引擎由设定决定（trEngine / linkEngine / senseEngine）；失败则该区块退回本地结果
+//   翻译走引擎链（bg/translate.js）；连音 / 生词有 OpenAI key 才用大模型（linkEngine / senseEngine），否则本地规则 / 词典
 //   预取：小圆点出现时 content 送 ft-prefetch，结果放进 inflight，点击时直接接手
 /* exported ensureDict, sectionCache, inflight, startEnrich, warmUp, handlePrefetch, cancelPrefetch, handleEnrich, enrichStatus, clearEnrichJobs */
-const { LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM, linkPrompt, mergeLinking, vocabFromLocal, needsPick, pickPrompt, glossPrompt, applyPicks, parseLinking, cleanTranslation } = FTEnrich;
+const { LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM, linkPrompt, mergeLinking, vocabFromLocal, needsPick, pickPrompt, glossPrompt, applyPicks, parseLinking } = FTEnrich;
 const sectionCache = new FTUtil.LRU(600);   // section|engine|text -> data
 const inflight = new Map();          // text -> job：{ ctrl, claimed, traceId, ready: Promise<job>, s, local, sections: {name: Promise} }
 let lastEnrich = null;               // { at, step, traceId }：卡片超时诊断用
 
 // 每个区块用哪个引擎（也是缓存键的一部分）
 function engineOf(section, s) {
-  if (section === "tr") return s.trEngine === "llm" ? llmLabel(s) : s.trEngine;
-  if (section === "link") return s.linkEngine === "llm" ? llmLabel(s) : "rules";
-  if (section === "vocab") return s.senseEngine === "dict" ? "dict" : `${s.senseEngine}:${llmLabel(s)}`;
+  if (section === "tr") return `${s.localModel}:${s.openaiKey ? llmLabel(s) : ""}`;
+  if (section === "link") return useLlmLink(s) ? llmLabel(s) : "rules";
+  if (section === "vocab") return senseMode(s) === "dict" ? "dict" : `${s.senseEngine}:${llmLabel(s)}`;
   return "dict";
 }
+
+const useLlmLink = (s) => s.linkEngine === "llm" && hasLlmKey(s);
+const senseMode = (s) => (hasLlmKey(s) ? s.senseEngine : "dict");
 
 // 本地分析（离线词典 + 连音规则），通常 < 20 ms
 // 直接在 service worker 里查词典（不经 offscreen，少一个会卡住的环节）；service worker 每次被唤醒时重新载入（约 0.1 秒）
@@ -31,19 +34,8 @@ async function analyzeLocal(text, s) {
 
 // 各区块的执行函数：({text, s, local, signal}) → data；local 是 Promise<本地分析>
 const sectionRunners = {
-  async tr({ text, s, signal, lang }) {
-    if (LOCAL_MODELS[s.trEngine]) {
-      try { return { text: await localServerTranslate(text, LOCAL_MODELS[s.trEngine], signal, lang) }; }
-      catch (e) {
-        // 扩展要能独立运作：本地 App 没开或出错时，有 key 就直接改用大模型
-        if (signal.aborted || !hasLlmKey(s)) throw e;
-        console.warn(LOG, "local translate unavailable, using LLM:", errText(e));
-      }
-    }
-    // max_tokens 依长度设上限（中文约 2–3 token/英文词），避免偶发的冗长输出拉高 P90
-    const maxTokens = FTEnrich.maxTokensFor(text);
-    return { text: cleanTranslation(await llmText(s, FTEnrich.trSystem(lang, FTLang.langName(lang)), text, { signal, maxTokens })) };
-  },
+  // 本地模型 → OpenAI；两者都不能用时丢出 noEngine，卡片改用 Chrome 内建翻译
+  tr: ({ text, s, signal, lang }) => translateCard(text, lang, s, signal),
   // 标准音标：本地词典（CMUdict）；只有查不到的词才请大模型补这几个词
   async ipa({ s, local, signal, lang }) {
     if (lang !== "en") return null; // 音标 / 连音 / 生词只适用英文
@@ -59,15 +51,16 @@ const sectionRunners = {
   async link({ text, s, local, signal, lang }) {
     if (lang !== "en") return { items: [] };
     const rules = (await local).linking;
-    if (s.linkEngine !== "llm") return { items: rules };
+    if (!useLlmLink(s)) return { items: rules };
     const llm = parseLinking(await llmJson(s, LINK_SYSTEM, linkPrompt(text, rules), { maxTokens: 500, signal }), text);
     return { items: mergeLinking(rules, llm) };
   },
   async vocab({ text, s, local, signal, lang }) {
     if (lang !== "en") return { words: [] };
     const words = vocabFromLocal((await local).words);
-    if (s.senseEngine === "dict" || !words.length) return { words };
-    if (s.senseEngine === "llm") {
+    const mode = senseMode(s);
+    if (mode === "dict" || !words.length) return { words };
+    if (mode === "llm") {
       const glosses = await llmJson(s, GLOSS_SYSTEM, glossPrompt(text, words), { maxTokens: 200, signal });
       return { words: applyPicks(words.map((w) => ({ ...w, senses: [] })), glosses) };
     }
@@ -131,14 +124,13 @@ async function launchSections(text, job) {
 // 选取文字时（点击前）预热：offscreen 词典载入内存 + 与大模型供应商先建好 HTTPS 连线（TLS 握手约 100–300 ms）
 // 预热连线只送不带 key 的 HEAD 请求（回 401，不计费）；30 秒内不重复
 let lastConnWarm = 0;
-const PROVIDER_ORIGINS = { openai: "https://api.openai.com/v1/models", claude: "https://api.anthropic.com/v1/models" };
 async function warmUp() {
   ensureOffscreen().catch((e) => console.warn(LOG, "warm offscreen failed", e));
   if (Date.now() - lastConnWarm < 30000) return;
   lastConnWarm = Date.now();
   const s = await getSettings();
-  const usesLlm = s.trEngine === "llm" || s.linkEngine === "llm" || s.senseEngine !== "dict";
-  if (usesLlm) fetch(PROVIDER_ORIGINS[s.provider], { method: "HEAD" }).catch((e) => console.warn(LOG, "connection warm-up failed", errText(e)));
+  isAppUp().catch(() => {}); // 先探测本地 App，点击时就知道要不要跳过
+  if (hasLlmKey(s)) fetch("https://api.openai.com/v1/models", { method: "HEAD" }).catch((e) => console.warn(LOG, "connection warm-up failed", errText(e)));
 }
 
 async function handlePrefetch(text) {
@@ -197,7 +189,7 @@ async function postSection(name, promise, post, signal, traceId) {
     if (post({ type: "section", name, data, cached })) trace(traceId, `post ${name}`, { cached });
   } catch (e) {
     if (signal.aborted) return;
-    if (post({ type: "section", name, failed: true, offline: isOfflineError(e), message: errText(e) })) trace(traceId, `post ${name} failed-section`, { message: errText(e) });
+    if (post({ type: "section", name, failed: true, offline: isOfflineError(e), noEngine: !!e.noEngine, message: errText(e) })) trace(traceId, `post ${name} failed-section`, { message: errText(e) });
   }
 }
 

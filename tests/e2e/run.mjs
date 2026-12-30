@@ -99,7 +99,7 @@ const page = await browser.newPage();
 const pageLogs = [];
 page.on("console", (m) => pageLogs.push(`[page] ${m.text()}`));
 
-const BASE_SETTINGS = { provider: "openai", openaiKey: "", anthropicKey: "", googleKey: "", trEngine: "local-1.8b", linkEngine: "rules", senseEngine: "dict",
+const BASE_SETTINGS = { openaiKey: "", localModel: "1.8b", linkEngine: "rules", senseEngine: "dict",
   prefetchEnrich: true, prefetchAudio: false, ttsEngine: "system", openaiTtsModel: "gpt-realtime-2.1-mini", debugMode: true, showWeak: true };
 async function configure(settings, localServerPort) {
   await sw.evaluate(async (s, ls) => {
@@ -195,7 +195,7 @@ try {
       const fin = r.ok ? await L.waitCard(page, settled, 15000) : r;
       await shot(page, name);
       const c = fin.card;
-      add(`${name}: Chinese translation in card ≤5 s`, r.ok, r.why || `${r.ms} ms "${(r.card.tr || "").slice(0, 30)}" selected="${(r.selected || "").slice(0, 40)}"`);
+      add(`${name}: Chinese translation in card ≤5 s, tagged HY-MT 1.8B`, r.ok && /HY-MT 1\.8B/.test(r.card.tr), r.why || `${r.ms} ms "${(r.card.tr || "").slice(0, 30)}" selected="${(r.selected || "").slice(0, 40)}"`);
       add(`${name}: linked IPA + linking items, no standard IPA, no spinner ≤15 s`, fin.ok && !!c.ipa && !c.stdIpaShown && c.links > 0,
         `ipa=${!!c.ipa} std=${c.stdIpaShown} links=${c.links} spin=${c.spinners} err="${c.err || ""}"`);
       add(`${name}: card fully inside viewport`, inViewport(c), rectStr(c));
@@ -242,7 +242,6 @@ try {
     const TTS = [
       ["realtime", { ttsEngine: "auto", openaiKey: "sk-e2e-fake", openaiTtsModel: "gpt-realtime-2.1-mini" }],
       ["openai mp3", { ttsEngine: "openai", openaiKey: "sk-e2e-fake", openaiTtsModel: "gpt-4o-mini-tts" }],
-      ["google", { ttsEngine: "google", googleKey: "e2e-fake" }],
       ["system", { ttsEngine: "system" }],
     ];
     for (const [label, tts] of TTS) for (const prefetchAudio of [true, false]) {
@@ -270,7 +269,7 @@ try {
 
   // ===== 8. Real LLM (only with OPENAI_API_KEY in env) =====
   if (process.env.OPENAI_API_KEY) {
-    await configure({ openaiKey: process.env.OPENAI_API_KEY, trEngine: "llm", linkEngine: "llm", senseEngine: "llm" }, DEAD_PORT);
+    await configure({ openaiKey: process.env.OPENAI_API_KEY, localModel: "off", linkEngine: "llm", senseEngine: "llm" }, DEAD_PORT);
     const r = await openCard({ pageKey: "local", via: "dot", idx: 11, pred: (c) => hasTr(c) && settled(c), timeout: 15000 });
     await shot(page, "llm");
     const meanings = (r.card.words || []).filter((w) => L.cjkCount(w) >= 1);

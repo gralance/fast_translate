@@ -3,8 +3,8 @@
 // 功能模组在 bg/：core（设定/日志/逾时）、llm（模型呼叫）、enrich（划词卡片区块）、audio（朗读/offscreen）、shadowing（跟读评分）
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
 importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js", "lib/lang.js", "lib/limiter.js",
-  "lib/vendor/opencc-cn2t.js", "lib/zhtw.js",
-  "bg/core.js", "bg/llm.js", "bg/enrich.js", "bg/audio.js", "bg/shadowing.js");
+  "lib/vendor/opencc-cn2t.js", "lib/zhtw.js", "lib/engine.js",
+  "bg/core.js", "bg/llm.js", "bg/translate.js", "bg/enrich.js", "bg/audio.js", "bg/shadowing.js");
 FTTrace.captureGlobalErrors("bg");
 
 // =====================================================================
@@ -13,7 +13,7 @@ FTTrace.captureGlobalErrors("bg");
 ensureDict().catch((e) => console.warn(LOG, "dict load failed", errText(e)));
 ensureOffscreen().catch((e) => console.warn(LOG, "offscreen preload failed", errText(e)));
 warmLocalModel();
-chrome.storage.onChanged.addListener((c) => { if (c.trEngine) warmLocalModel(); });
+chrome.storage.onChanged.addListener((c) => { if (c.localModel) { resetTranslateCache(); warmLocalModel(); } });
 
 // =====================================================================
 // 每日自动备份（rolling 3 天）
@@ -37,9 +37,11 @@ function replyWith(promise, reply, toOk) {
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   switch (msg?.type) {
     case "backup-now": return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
-    case "backup-restore": return replyWith(FTBackup.restore(msg.data), reply, () => ({}));
-    case "bi-translate": return replyWith(biTranslate(msg.texts, msg.context, msg.langs, msg.local), reply, (out) => ({ out }));
-    case "zh-tw": return replyWith(getSettings().then((s) => FTZh.localizeZh(msg.texts, s)), reply, (out) => ({ out })); // content 端（Chrome 内建翻译）的译文
+    case "backup-restore": return replyWith(FTBackup.restore(msg.data).then(migrateSettings), reply, () => ({}));
+    case "bi-translate": biTranslate(msg.texts, msg.context, msg.langs).then((r) => reply({ ok: true, ...r }), (e) => reply({ ok: false, error: errText(e), noEngine: !!e.noEngine })); return true;
+    // content 端（Chrome 内建翻译）的译文；force：内建翻译只给简体时，不论设定都要转成繁体
+    case "zh-tw": return replyWith(getSettings().then((s) => (msg.force ? FTZh.toTaiwanDeep(msg.texts) : FTZh.localizeZh(msg.texts, s))), reply, (out) => ({ out }));
+    case "ft-engine-status": return replyWith(engineStatus(), reply, (st) => st);
     case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
     case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
     case "ft-warm": warmUp(); return;
@@ -84,13 +86,18 @@ async function selfHeal(reason) {
   return { done };
 }
 
-// 已知设定的值型别不对就改回默认值（金钥除外，金钥只接受字串）
+// 旧设定迁移（FTSettings.migrate：trEngine → localModel，删除已移除的 Claude / Google 设定），
+// 再把型别不对的已知设定改回默认值（金钥除外，金钥只接受字串）
 async function migrateSettings() {
-  const stored = await chrome.storage.local.get(Object.keys(FT_DEFAULTS));
-  const fix = {};
-  for (const [k, v] of Object.entries(stored)) if (typeof v !== typeof FT_DEFAULTS[k]) fix[k] = /Key$/.test(k) && v == null ? "" : FT_DEFAULTS[k];
+  const all = await chrome.storage.local.get(null);
+  const { set: fix, remove } = FTSettings.migrate(all);
+  for (const k of Object.keys(FT_DEFAULTS)) {
+    if (!(k in all) || k in fix) continue;
+    if (typeof all[k] !== typeof FT_DEFAULTS[k]) fix[k] = /Key$/.test(k) && all[k] == null ? "" : FT_DEFAULTS[k];
+  }
   if (Object.keys(fix).length) await chrome.storage.local.set(fix);
-  return Object.keys(fix);
+  if (remove.length) await chrome.storage.local.remove(remove);
+  return [...Object.keys(fix), ...remove.map((k) => `-${k}`)];
 }
 
 async function reinjectContentScripts() {

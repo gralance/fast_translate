@@ -1,25 +1,19 @@
-// FTSettings：设定的预设值（background 与设定页共用，避免两份不同步）
+// FTSettings：设定的预设值与旧设定迁移（background 与设定页共用，避免两份不同步）
 (function (g) {
   if (g.FT_DEFAULTS) return;
   g.FT_DEFAULTS = Object.freeze({
-    provider: "openai",          // openai | claude
-    anthropicKey: "",
-    claudeModel: "claude-haiku-5-5",
-    googleKey: "",
-    voice: "en-US-Neural2-J",
-    level: "TOEFL iBT 100 分（词汇量约 8,000–10,000）",
-    prefetchAudio: true,
+    localModel: "1.8b",          // 翻译引擎链第一顺位的本地模型：1.8b | 7b | off（需另外开着课堂逐字稿 App；连不上就跳过）
     openaiKey: "",
     openaiModel: "gpt-6-luna",
-    ttsEngine: "auto",           // auto | openai | google | system
+    level: "TOEFL iBT 100 分（词汇量约 8,000–10,000）",
+    prefetchAudio: true,
+    ttsEngine: "auto",           // auto（有 OpenAI key 用 OpenAI，否则系统语音）| openai | system
     openaiTtsModel: "gpt-realtime-2.1-mini",
     openaiVoice: "marin",
     vocabThreshold: "8000",
     evalModel: "gpt-audio-1.5",
-    biEngine: "local",           // 双语对照：local（Chrome 内建）| llm（大模型）
     ytFontAdj: "-8",             // YouTube 双语字幕大小微调（px，相对自动大小；负数＝变小）
-    // 划词卡片各区块的引擎（标准音标、生词音标一律用本地词典 CMUdict）
-    trEngine: "llm",             // 翻译：llm（上面的 provider，扩展可独立使用）| local-1.8b | local-7b（选用：需另外开着课堂逐字稿 App；没开时自动改用 llm）
+    // 划词卡片的大模型区块（有 OpenAI key 才用，否则一律本地规则 / 词典；音标一律用本地词典 CMUdict）
     linkEngine: "llm",           // 连音：llm | rules（本地规则）
     senseEngine: "pick",         // 生词释义：pick（词典候选义项 + 大模型依语境挑编号）| dict（词典第一义）| llm（大模型从零写）
     vocabOpen: true,             // 卡片的生词区块预设展开（点标题收合，记住使用者的选择）
@@ -29,4 +23,20 @@
     debugMode: false,            // 除错模式：卡片显示追踪时间线
     prefetchEnrich: true,        // 小圆点出现时就在背景开始分析
   });
+
+  // 已移除的设定（0.9.0：Claude / Google TTS / 分开的翻译引擎选单）：迁移时从储存空间删除
+  const REMOVED = Object.freeze(["provider", "anthropicKey", "claudeModel", "googleKey", "voice", "biEngine", "trEngine"]);
+
+  /**
+   * 旧设定 → 新设定（纯函数）。stored：chrome.storage.local 的内容。
+   * @returns {{ set: Record<string, unknown>, remove: string[] }}
+   */
+  function migrate(stored) {
+    const set = {};
+    if (stored.localModel == null) set.localModel = stored.trEngine === "local-7b" ? "7b" : "1.8b";
+    if (stored.ttsEngine === "google") set.ttsEngine = "auto";
+    return { set, remove: REMOVED.filter((k) => k in stored) };
+  }
+
+  g.FTSettings = Object.freeze({ REMOVED, migrate });
 })(typeof self !== "undefined" ? self : globalThis);
