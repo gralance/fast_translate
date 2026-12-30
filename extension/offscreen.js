@@ -185,7 +185,7 @@ async function startRec() {
     src.connect(proc);
     proc.connect(c.destination);
     // offscreen 没有用户手势，AudioContext 可能处于 suspended，onaudioprocess 就不会触发
-    if (c.state !== "running") await c.resume().catch(() => {});
+    if (c.state !== "running") await c.resume().catch((e) => console.warn("[ft:offscreen] rec AudioContext resume failed", e));
     rec = { rate: c.sampleRate, stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
   } catch (e) {
     // 不要让麦克风一直开着
@@ -291,7 +291,7 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         if (ctx?.state === "running") await ctx.suspend();
         return { ok: true };
       case "resume":
-        if (mp3 && mp3.paused && !mp3.ended) await mp3.play().catch(() => {});
+        if (mp3 && mp3.paused && !mp3.ended) await mp3.play().catch((e) => console.warn("[ft:offscreen] resume mp3 failed", e));
         if (ctx?.state === "suspended") await ctx.resume();
         return { ok: true };
       default:

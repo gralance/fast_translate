@@ -1,5 +1,5 @@
 // 跟读评分：录音（经 offscreen）→ OpenAI 音频模型评分
-/* exported handleRecStart, handleRecStop */
+/* exported handleRecStart, handleRecStop, stopRecording */
 const EVAL_PROMPT = `你是严格但友善的美式英语发音教练，学生的母语是中文（台湾）。
 你会收到：参考文本、参考美式音标、预期的连读方式，以及学生朗读这段文本的录音。
 仔细听录音，与北美母语者的自然发音比较，只输出一个 JSON 对象（不要 markdown），格式：
@@ -71,7 +71,7 @@ async function handleRecStart(post) {
 }
 
 async function handleRecStop(msg, post) {
-  const r = await chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }).catch((e) => ({ ok: false, error: errText(e) }));
+  const r = await stopRecording().catch((e) => ({ ok: false, error: errText(e) }));
   if (!r?.ok) return post({ type: "rec", state: "error", error: r?.error || "录音模块没有回应" });
   const problem = recordingProblem(r);
   if (problem) return post({ type: "rec", state: "error", error: problem });
@@ -87,3 +87,6 @@ async function handleRecStop(msg, post) {
     post({ type: "rec", state: "error", error: errText(e) + (e.noAudio ? info : "") });
   }
 }
+
+// 停止录音（不重试：rec-stop 不是幂等的）；offscreen 没回应时不能让卡片停在「录音中」
+const stopRecording = () => withTimeout(chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }), OFFSCREEN_TIMEOUT_MS, "offscreen rec-stop");

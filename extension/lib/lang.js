@@ -64,7 +64,7 @@
       const a = await g.LanguageDetector.availability();
       if (a !== "available") return null; // 不在这里触发下载
       return Promise.race([g.LanguageDetector.create(), new Promise((r) => setTimeout(() => r(null), 2000))]);
-    })().catch(() => null);
+    })().catch((e) => { console.warn("[ft:lang] LanguageDetector unavailable", e); return null; });
     return detectorP;
   }
 

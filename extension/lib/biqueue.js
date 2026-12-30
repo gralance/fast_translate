@@ -46,7 +46,7 @@
       while (active < concurrency && pending.size) {
         const batch = takeBatch();
         active++;
-        Promise.resolve().then(() => run(batch)).catch(() => {}).finally(() => { active--; pump(); });
+        Promise.resolve().then(() => run(batch)).catch((e) => console.warn("[ft:biqueue] batch failed", e)).finally(() => { active--; pump(); });
       }
     }
     const clear = () => pending.clear();

@@ -119,7 +119,7 @@ async function toOffscreen(msg) {
 
 async function pauseAudio(paused) {
   if (paused) chrome.tts.pause(); else chrome.tts.resume();
-  if (await chrome.offscreen.hasDocument?.()) await toOffscreen({ type: paused ? "pause" : "resume" }).catch(() => {});
+  if (await chrome.offscreen.hasDocument?.()) await toOffscreen({ type: paused ? "pause" : "resume" }).catch((e) => console.warn(LOG, "offscreen pause/resume failed", errText(e)));
 }
 // 播放结束 → 通知所有打开的卡片
 const cardPorts = new Set();
@@ -127,7 +127,7 @@ const notifyAudioEnded = () => cardPorts.forEach((post) => post({ type: "audio-e
 
 async function stopAudio() {
   chrome.tts.stop();
-  if (await chrome.offscreen.hasDocument?.()) chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch(() => {});
+  if (await chrome.offscreen.hasDocument?.()) chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch((e) => console.warn(LOG, "offscreen stop failed", errText(e)));
 }
 
 // =====================================================================

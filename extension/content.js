@@ -288,13 +288,13 @@
     card.querySelector("details.link")?.addEventListener("toggle", (e) => {
       if (c.linkOpen === e.target.open) return;
       c.linkOpen = e.target.open;
-      chrome.storage.local.set({ linkOpen: c.linkOpen }).catch(() => {});
+      chrome.storage.local.set({ linkOpen: c.linkOpen }).catch((e) => console.warn("[ft:content] save linkOpen failed", e));
       render();
     });
     card.querySelector("details.vocab")?.addEventListener("toggle", (e) => {
       if (c.vocabOpen === e.target.open) return;
       c.vocabOpen = e.target.open;
-      chrome.storage.local.set({ vocabOpen: c.vocabOpen }).catch(() => {});
+      chrome.storage.local.set({ vocabOpen: c.vocabOpen }).catch((e) => console.warn("[ft:content] save vocabOpen failed", e));
       render();
     });
     on(".pause", () => { c.paused = !c.paused; port?.postMessage({ type: c.paused ? "pause" : "resume" }); render(); });
@@ -486,7 +486,7 @@
     chrome.storage.local.get({ debugMode: false, showWeak: true, vocabOpen: true, linkOpen: true }).then((r) => {
       if (current !== me) return;
       me.debug = !!r.debugMode; me.showWeak = r.showWeak !== false; me.vocabOpen = r.vocabOpen !== false; me.linkOpen = r.linkOpen !== false; render();
-    }).catch(() => {});
+    }).catch((e) => console.warn("[ft:content] load card options failed", e));
     position(rect);
     render();
     if (!connectPort(me, t0)) return;

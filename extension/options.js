@@ -167,7 +167,7 @@ $("dbgCopy").onclick = async () => {
   dbgMsg("已複製 ✓");
 };
 $("dbgShow").onclick = async () => {
-  const r = await chrome.runtime.sendMessage({ type: "ft-debug-report" }).catch(() => null);
+  const r = await chrome.runtime.sendMessage({ type: "ft-debug-report" }).catch((e) => { console.warn("[ft:options] debug report failed", e); return null; });
   const v = $("dbgView");
   v.hidden = false;
   v.textContent = !r?.ok ? "背景程式沒有回應" : [

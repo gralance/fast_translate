@@ -133,7 +133,7 @@ async function warmUp() {
   lastConnWarm = Date.now();
   const s = await getSettings();
   const usesLlm = s.trEngine === "llm" || s.linkEngine === "llm" || s.senseEngine !== "dict";
-  if (usesLlm) fetch(PROVIDER_ORIGINS[s.provider], { method: "HEAD" }).catch(() => {});
+  if (usesLlm) fetch(PROVIDER_ORIGINS[s.provider], { method: "HEAD" }).catch((e) => console.warn(LOG, "connection warm-up failed", errText(e)));
 }
 
 async function handlePrefetch(text) {

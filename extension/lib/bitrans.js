@@ -25,7 +25,7 @@
       if (a === "unavailable") return null;
       if (a !== "available" && !navigator.userActivation?.isActive) return null;
       return Translator.create(opts);
-    })().catch(() => null);
+    })().catch((e) => { console.warn("[ft:bitrans] Translator unavailable for", lang, e); return null; });
     translators.set(lang, p);
     p.then((t) => { if (!t) translators.delete(lang); }); // 不可用时下次再试（例如等到有使用者手势才能下载）
     return p;
@@ -47,7 +47,7 @@
       // 模型还在下载（create 未完成）就先不等：这批交给本地模型 / 大模型，下载完成后的批次再用内建翻译
       const tr = await Promise.race([getTranslator(l), new Promise((r) => setTimeout(() => r(null), 1500))]);
       if (!tr) return;
-      await Promise.all(idx.map(async (i) => { res[i] = await tr.translate(texts[i]).catch(() => ""); }));
+      await Promise.all(idx.map(async (i) => { res[i] = await tr.translate(texts[i]).catch((e) => { console.warn("[ft:bitrans] built-in translate failed", l, e); return ""; }); }));
     }));
     return res;
   }
