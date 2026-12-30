@@ -172,17 +172,6 @@
     </div>`;
   }
 
-  // 原文：把多词的连音片段用 <u> 标出（只标第一次出现）
-  function sourceHtml(c) {
-    let html = esc(c.text);
-    for (const l of c.linking) {
-      const e = esc(l.span);
-      if (e && e.includes(" ") && html.includes(e) && !html.includes(`>${e}</u>`))
-        html = html.replace(e, () => `<u>${e}</u>`); // 函数形式：避免 $& 等特殊替换符
-    }
-    return html;
-  }
-
   function toolbarHtml(c) {
     const recording = c.rec === "recording";
     return `<div class="bar">
@@ -220,8 +209,7 @@
     const ipa = isLoading(c, "ipa") ? placeholder("音标")
       : c.ipa ? `<div class="ipa linked" style="margin-top:4px">连读：/${esc(c.ipa.linked)}/</div>` : ""; // 整段只显示连读音标（标准音标太多资讯）
     const items = isLoading(c, "link") ? placeholder("连音分析") : linkingItemsHtml(c);
-    return `<div class="sec"><div class="h">原文 · 连音 ${tag}</div>
-        <div class="src">${sourceHtml(c)}</div>${ipa}${items}</div>`;
+    return `<div class="sec"><div class="h">连音 ${tag}</div>${ipa}${items}</div>`; // 不重复显示原文（网页上已有）
   }
 
   function wordHtml(w, i) {
@@ -325,7 +313,7 @@
     const c = current;
     const card = root.querySelector(".card");
     card.innerHTML = cardHtml(c);
-    wrapWordsForPlayback(card.querySelector(".src"));
+    const srcEl = card.querySelector(".src"); if (srcEl) wrapWordsForPlayback(srcEl);
     bindCardEvents(card, c);
     placeCard();
   }
@@ -461,7 +449,7 @@
   // Chrome 内建翻译：只当 AI 失败时的后备，不先显示
   async function fetchLocalTranslation(me) {
     try {
-      const tr = await getTranslator();
+      const tr = await getTranslator(FTLang.guess(me.text).replace(/^auto$/, "en"));
       if (!tr || current !== me || me.llmTranslated) return;
       const out = await tr.translate(me.text);
       if (current !== me) return;

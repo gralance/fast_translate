@@ -131,7 +131,7 @@ async function load(src) {
       const en = document.createElement(para.level);
       en.className = "en"; en.textContent = para.text;
       doc.append(en);
-      if (FTBi.isEnglish(para.text)) {
+      if (FTBi.needsTranslation(para.text)) {
         const zh = document.createElement("div");
         zh.className = "zh wait"; zh.textContent = "…";
         doc.append(zh);

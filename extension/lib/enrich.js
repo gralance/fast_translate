@@ -7,6 +7,16 @@
   const MAX_WORDS = 8; // 生词上限：卡片不要太长，挑选请求也保持短
 
   const TR_SYSTEM = "Translate the user's English into natural Traditional Chinese as used in Taiwan (台灣用語). Output only the translation.";
+  // 非英文（日文、西班牙文……或混合语言）：说明来源语言，无法确定就请模型自行侦测
+  const trSystem = (lang, name = "") => (!lang || lang === "en" ? TR_SYSTEM
+    : `Translate the following text (source language: ${name || lang || "auto-detect"}; it may mix languages — auto-detect) into natural Traditional Chinese as used in Taiwan (台灣用語). Output only the translation.`);
+  // 输出 token 上限：中文约 2–3 token/英文词；日文/韩文等没有空白的文字按字数估
+  const maxTokensFor = (text, cap = 1024) => {
+    const t = String(text || "");
+    const words = t.split(/\s+/).filter(Boolean).length;
+    const cjk = (t.match(/[\u3040-\u30ff\uac00-\ud7af\u3400-\u9fff]/g) || []).length;
+    return Math.min(cap, 40 + Math.max(words * 4, cjk * 2));
+  };
 
   // 连音：短 JSON 键，输出精简
   const LINK_SYSTEM = `You teach American English connected speech to Taiwanese learners.
@@ -85,6 +95,6 @@ Output only JSON: {"1":"...","2":"..."}`;
   // 翻译输出：去掉引号与多余段落
   const cleanTranslation = (s) => String(s || "").trim().replace(/^["「『]+|["」』]+$/g, "").trim();
 
-  g.FTEnrich = { SECTIONS, MAX_WORDS, TR_SYSTEM, LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM,
+  g.FTEnrich = { SECTIONS, MAX_WORDS, TR_SYSTEM, trSystem, maxTokensFor, LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM,
     OOV_SYSTEM, fillOovIpa, linkPrompt, mergeLinking, splitSenses, needsPick, vocabFromLocal, pickPrompt, glossPrompt, applyPicks, parseLinking, cleanTranslation };
 })(typeof self !== "undefined" ? self : globalThis);

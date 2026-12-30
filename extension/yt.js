@@ -80,7 +80,8 @@
     if (v && v !== vidNow()) return;
     const key = `${v}|${lang}|${u.searchParams.get("kind") || ""}|${tlang || ""}`;
     if (key === st.key) return;
-    if (tlang || !/^en/i.test(lang)) { reset(v); st.key = key; return; } // 非英文轨：显示原生字幕
+    // 以空白分词的语言（英、西、法、德……）都翻成繁中；中文轨不用翻；日/韩/泰等断句规则不适用，显示原生字幕
+    if (tlang || !lang || /^(zh|yue|ja|ko|th|lo|km|my)/i.test(lang)) { reset(v); st.key = key; return; }
     let toks = [];
     try { toks = body.trim().startsWith("{") ? tokensJson3(JSON.parse(body)) : tokensXml(body); } catch (err) { console.warn("[ft:yt] 字幕解析失败", err); return; }
     if (!toks.length) return;

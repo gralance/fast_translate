@@ -6,7 +6,8 @@ const path = require("node:path");
 globalThis.self ??= globalThis; // lib 檔以 self 挂全域
 require(path.join(__dirname, "../extension/lib/util.js"));
 require(path.join(__dirname, "../extension/lib/settings.js"));
-// bitrans 只在呼叫 translate 时才碰 chrome.*；isEnglish 是纯函数
+// bitrans 只在呼叫 translate 时才碰 chrome.*；needsTranslation 是纯函数
+require(path.join(__dirname, "../extension/lib/lang.js"));
 require(path.join(__dirname, "../extension/lib/bitrans.js"));
 const { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject } = globalThis.FTUtil;
 
@@ -57,11 +58,11 @@ test("FT_DEFAULTS keeps OpenAI as default provider", () => {
   assert.ok(Object.isFrozen(globalThis.FT_DEFAULTS));
 });
 
-test("FTBi.isEnglish", () => {
-  const { isEnglish } = globalThis.FTBi;
-  assert.ok(isEnglish("This is an English sentence."));
-  assert.ok(!isEnglish("这是一段中文句子，没有英文"));
-  assert.ok(!isEnglish("12 34"));
+test("FTBi.needsTranslation", () => {
+  const { needsTranslation } = globalThis.FTBi;
+  assert.ok(needsTranslation("This is an English sentence."));
+  assert.ok(!needsTranslation("这是一段中文句子，没有英文"));
+  assert.ok(!needsTranslation("12 34"));
 });
 
 test("organizeLinking: dedupes pairs and weak forms, groups weak forms separately", () => {

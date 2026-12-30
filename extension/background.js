@@ -1,7 +1,7 @@
 // FastTranslate background service worker
 // 负责：快捷键 / 右键选单、调用大模型（streaming）、TTS、缓存、经 offscreen 播放与录音、跟读评分、每日备份
 // 日志前缀 [ft:bg]：在 chrome://extensions → Service Worker 主控台搜寻即可定位
-importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js");
+importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js", "lib/lang.js");
 
 const { LRU, bytesToBase64, extractJsonObject } = FTUtil;
 const LOG = "[ft:bg]";
@@ -42,7 +42,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
   switch (msg?.type) {
     case "backup-now": return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
     case "backup-restore": return replyWith(FTBackup.restore(msg.data), reply, () => ({}));
-    case "bi-translate": return replyWith(biTranslate(msg.texts, msg.context), reply, (out) => ({ out }));
+    case "bi-translate": return replyWith(biTranslate(msg.texts, msg.context, msg.langs, msg.local), reply, (out) => ({ out }));
     case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
     case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
     case "ft-warm": warmUp(); return;
@@ -146,7 +146,7 @@ async function toggleBilingualPage(tab) {
   if (!tab?.id) return;
   if (isPdfUrl(tab.url)) return openPdfViewer(tab.url);
   try {
-    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/bitrans.js", "lib/biqueue.js", "page.js"] });
+    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/lang.js", "lib/bitrans.js", "lib/biqueue.js", "page.js"] });
     if (res?.[0]?.result) bilingualTabs.add(tab.id); else bilingualTabs.delete(tab.id);
     setPageMenuTitle(tab.id);
   } catch (e) {
@@ -220,13 +220,15 @@ async function openaiChat(s, body, signal) {
 // 双语对照：大模型批次翻译（输入字串阵列，输出同长度阵列）
 // =====================================================================
 let biCache;
-function biSystemPrompt(context) {
-  return `把使用者给的 JSON 字串阵列逐条翻译成自然流畅的繁体中文（台湾用语）。${context ? "背景：" + context + "。" : ""}
+function biSystemPrompt(context, langs = []) {
+  const other = [...new Set(langs.filter((l) => l && l !== "en"))];
+  const src = other.length ? `来源语言：${[...new Set(langs)].map((l) => FTLang.langName(l) || l).join("、").replace("auto", "自动侦测")}（可能混合多种语言，请自动侦测每一条）。` : "";
+  return `把使用者给的 JSON 字串阵列逐条翻译成自然流畅的繁体中文（台湾用语）。${src}${context ? "背景：" + context + "。" : ""}
 专有名词、人名、程式码保留原文。只输出 JSON：{"t":[与输入同样数量与顺序的译文]}，不要其他文字。`;
 }
 
-async function biTranslateViaLLM(s, items, context) {
-  const sys = biSystemPrompt(context);
+async function biTranslateViaLLM(s, items, context, langs) {
+  const sys = biSystemPrompt(context, langs);
   const user = JSON.stringify(items);
   if (s.provider === "claude" && s.anthropicKey) {
     const res = await claudeFetch(s, { model: s.claudeModel, max_tokens: 8192, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: user }] });
@@ -239,15 +241,25 @@ async function biTranslateViaLLM(s, items, context) {
   return (await res.json()).choices?.[0]?.message?.content;
 }
 
-async function biTranslate(texts, context = "") {
+// local=true：内建翻译不可用时的后备——划词翻译设成本地模型就用本地模型（逐段），失败且有 key 再用大模型
+async function biTranslate(texts, context = "", langs = [], local = false) {
   biCache ??= new LRU(3000);
   const out = texts.map((t) => biCache.get(t));
   const todo = texts.map((_, i) => i).filter((i) => out[i] == null);
   if (!todo.length) return out;
   const items = todo.map((i) => texts[i]);
+  const itemLangs = todo.map((i) => langs?.[i] || "");
   const s = await getSettings();
-  const content = await withLlmSlot(null, () => biTranslateViaLLM(s, items, context)); // 与划词共用同时请求上限
-  const arr = extractJsonObject(content)?.t;
+  let arr = null;
+  const model = local && LOCAL_MODELS[s.trEngine];
+  if (model) {
+    try { arr = await Promise.all(items.map((t, k) => localServerTranslate(t, model, null, itemLangs[k]))); }
+    catch (e) { if (!(s.provider === "claude" ? s.anthropicKey : s.openaiKey)) throw e; console.warn(LOG, "bi local translate failed, using LLM:", errText(e)); }
+  }
+  if (!arr) {
+    const content = await withLlmSlot(null, () => biTranslateViaLLM(s, items, context, itemLangs)); // 与划词共用同时请求上限
+    arr = extractJsonObject(content)?.t;
+  }
   if (!Array.isArray(arr) || arr.length !== items.length) throw new Error("大模型译文数量不符");
   todo.forEach((i, k) => { out[i] = String(arr[k] || ""); if (out[i]) biCache.set(texts[i], out[i]); });
   return out;
@@ -259,7 +271,7 @@ async function biTranslate(texts, context = "") {
 //   引擎由设定决定（trEngine / linkEngine / senseEngine）；失败则该区块退回本地结果
 //   预取：小圆点出现时 content 送 ft-prefetch，结果放进 inflight，点击时直接接手
 // =====================================================================
-const { TR_SYSTEM, LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM, linkPrompt, mergeLinking, vocabFromLocal, needsPick, pickPrompt, glossPrompt, applyPicks, parseLinking, cleanTranslation } = FTEnrich;
+const { LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM, linkPrompt, mergeLinking, vocabFromLocal, needsPick, pickPrompt, glossPrompt, applyPicks, parseLinking, cleanTranslation } = FTEnrich;
 const sectionCache = new LRU(600);   // section|engine|text -> data
 const audioCache = new LRU(100);     // engine|voice|rate|text -> Promise<base64>
 const inflight = new Map();          // text -> { ctrl, s, local, claimed, sections: {name: Promise} }
@@ -301,11 +313,11 @@ async function llmTextNow(s, system, user, { json = false, maxTokens = 1024, sig
 }
 const llmJson = async (s, system, user, opts) => extractJsonObject(await llmText(s, system, user, { ...opts, json: true }));
 
-const localServerTranslate = (text, model, signal) => withLlmSlot(signal, () => localServerTranslateNow(text, model, signal));
-async function localServerTranslateNow(text, model, signal) {
+const localServerTranslate = (text, model, signal, lang) => withLlmSlot(signal, () => localServerTranslateNow(text, model, signal, lang));
+async function localServerTranslateNow(text, model, signal, lang) {
   let res;
   try {
-    res = await fetch(`${LOCAL_SERVER}/api/ext/translate`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model }) });
+    res = await fetch(`${LOCAL_SERVER}/api/ext/translate`, { method: "POST", signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ text, model, ...(lang && lang !== "en" ? { lang } : {}) }) });
   } catch (e) { if (signal?.aborted) throw e; throw new Error(LOCAL_SERVER_DOWN); }
   if (res.status === 404) throw new Error(LOCAL_SERVER_DOWN + "（版本太旧：请更新并重新启动）");
   const j = await res.json().catch(() => ({}));
@@ -338,9 +350,9 @@ async function analyzeLocal(text, s) {
 
 // 各区块的执行函数：({text, s, local, signal}) → data；local 是 Promise<本地分析>
 const sectionRunners = {
-  async tr({ text, s, signal }) {
+  async tr({ text, s, signal, lang }) {
     if (LOCAL_MODELS[s.trEngine]) {
-      try { return { text: await localServerTranslate(text, LOCAL_MODELS[s.trEngine], signal) }; }
+      try { return { text: await localServerTranslate(text, LOCAL_MODELS[s.trEngine], signal, lang) }; }
       catch (e) {
         // 扩展要能独立运作：本地 App 没开或出错时，有 key 就直接改用大模型
         if (signal.aborted || !(s.provider === "claude" ? s.anthropicKey : s.openaiKey)) throw e;
@@ -348,11 +360,12 @@ const sectionRunners = {
       }
     }
     // max_tokens 依长度设上限（中文约 2–3 token/英文词），避免偶发的冗长输出拉高 P90
-    const maxTokens = Math.min(1024, 40 + text.split(/\s+/).length * 4);
-    return { text: cleanTranslation(await llmText(s, TR_SYSTEM, text, { signal, maxTokens })) };
+    const maxTokens = FTEnrich.maxTokensFor(text);
+    return { text: cleanTranslation(await llmText(s, FTEnrich.trSystem(lang, FTLang.langName(lang)), text, { signal, maxTokens })) };
   },
   // 标准音标：本地词典（CMUdict）；只有查不到的词才请大模型补这几个词
-  async ipa({ s, local, signal }) {
+  async ipa({ s, local, signal, lang }) {
+    if (lang !== "en") return null; // 音标 / 连音 / 生词只适用英文
     const d = await local;
     const ipa = { standard: d.ipa.standard, linked: d.ipa.linked };
     const hasKey = s.provider === "claude" ? s.anthropicKey : s.openaiKey;
@@ -363,13 +376,15 @@ const sectionRunners = {
     } catch (e) { if (signal.aborted) throw e; console.warn(LOG, "oov ipa failed", errText(e)); return ipa; }
   },
   // 规则优先：本地规则先找出连音，大模型只补充/修正规则漏掉或错的
-  async link({ text, s, local, signal }) {
+  async link({ text, s, local, signal, lang }) {
+    if (lang !== "en") return { items: [] };
     const rules = (await local).linking;
     if (s.linkEngine !== "llm") return { items: rules };
     const llm = parseLinking(await llmJson(s, LINK_SYSTEM, linkPrompt(text, rules), { maxTokens: 500, signal }), text);
     return { items: mergeLinking(rules, llm) };
   },
-  async vocab({ text, s, local, signal }) {
+  async vocab({ text, s, local, signal, lang }) {
+    if (lang !== "en") return { words: [] };
     const words = vocabFromLocal((await local).words);
     if (s.senseEngine === "dict" || !words.length) return { words };
     if (s.senseEngine === "llm") {
@@ -409,7 +424,9 @@ async function startEnrich(text, traceId) {
   const local = analyzeLocal(text, s);
   local.catch((e) => console.warn(LOG, "local analyze failed", e));
   const job = { ctrl, s, local, claimed: false, sections: {}, traceId };
-  const ctx = { text, s, local, signal: ctrl.signal, traceId };
+  const lang = FTLang.guess(text).replace(/^auto$/, "en"); // 没有字母的选取（数字等）照旧走英文流程
+  if (lang !== "en") trace(traceId, "non-English selection", { lang });
+  const ctx = { text, s, local, signal: ctrl.signal, traceId, lang };
   // 每个区块最多 SECTION_TIMEOUT_MS：超时就回报失败（卡片改用本地结果），不会无限转圈
   for (const name of FTEnrich.SECTIONS) job.sections[name] = withTimeout(runSection(name, ctx), SECTION_TIMEOUT_MS, `section ${name}`);
   inflight.set(text, job);

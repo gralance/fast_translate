@@ -50,3 +50,12 @@ test("fillOovIpa replaces only mapped words", () => {
 test("cleanTranslation strips quotes", () => {
   assert.strictEqual(E.cleanTranslation(" 「你好」 "), "你好");
 });
+
+test("trSystem: English prompt unchanged; other languages name the source", () => {
+  const { trSystem, TR_SYSTEM, maxTokensFor } = globalThis.FTEnrich;
+  assert.strictEqual(trSystem("en"), TR_SYSTEM);
+  assert.match(trSystem("ja", "Japanese"), /source language: Japanese/);
+  assert.match(trSystem("ja", "Japanese"), /Traditional Chinese/);
+  assert.ok(maxTokensFor("吾輩は猫である。名前はまだ無い。") > 50);
+  assert.strictEqual(maxTokensFor("one two three"), 52);
+});

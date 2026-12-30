@@ -5,11 +5,16 @@
 (() => {
   if (self.FTBiQueue) return;
 
-  // 值得翻译的文字：长度适中、至少两个英文词、不是以中文为主
+  // 值得翻译的文字：长度适中、有足够的「词」、不是以中文为主（任何非中文语言都翻）
+  //   拉丁/西里尔字母：至少两个词；日文/韩文等不用空白分词的文字：至少 4 个字
   function shouldTranslate(text) {
     if (!text || text.length < 4 || text.length > 5000) return false;
-    if ((text.match(/[A-Za-z]{2,}/g) || []).length < 2) return false;
-    return self.FTBi ? self.FTBi.isEnglish(text) : true;
+    const L = self.FTLang;
+    if (L ? L.isMostlyChinese(text) : /[\u4e00-\u9fff]{4}/.test(text)) return false;
+    const words = (text.match(/[A-Za-z\u00c0-\u024f\u0400-\u04ff]{2,}/g) || []).length;
+    if (words >= 2) return true;
+    const cjk = (text.match(/[\u3040-\u30ff\uac00-\ud7af\u3400-\u9fff]/g) || []).length;
+    return cjk >= 4;
   }
 
   function createQueue({ run, concurrency = 3, maxItems = 8, maxChars = 2400 }) {

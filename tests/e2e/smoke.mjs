@@ -1,4 +1,4 @@
-// Fast headless smoke test (npm run e2e, target < 20 s): one browser, local page, stubbed translator (no app, no paid API).
+// Fast headless smoke test (npm run e2e, target < 5 s): one browser, local page, stubbed translator (no app, no paid API).
 // Select text → card shows a Chinese translation + linked IPA, with no section timeout. The full suite is npm run e2e:full.
 import http from "node:http";
 import fs from "node:fs";
@@ -7,10 +7,21 @@ import * as L from "./lib.mjs";
 const T0 = Date.now();
 const TEXT = "When the old lighthouse keeper finally retired, the villagers gathered at the harbor to thank him.";
 const page$ = `<!doctype html><meta charset=utf-8><body style="font:18px Georgia;margin:40px"><p>${TEXT}</p></body>`;
+// bilingual page: Japanese first, then Spanish, mixed English, and Chinese (must be skipped)
+const MULTI = ["吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。", "El niño fue a la escuela por la mañana y no volvió hasta la noche.",
+  "The villagers gathered at the harbor to thank him.", "這是一段已經是中文的句子，不用翻譯。"];
+const multi$ = `<!doctype html><meta charset=utf-8><body>${MULTI.map((t) => `<p>${t}</p>`).join("")}</body>`;
+const seenLangs = []; // source language the extension sent to the (stub) local model, per request
 // stands in for the lecture-transcriber /api/ext/translate endpoint
 const srv = http.createServer((q, r) => {
-  if (q.url === "/api/ext/translate") { r.writeHead(200, { "content-type": "application/json" }); return r.end(JSON.stringify({ text: "當老燈塔看守人終於退休時，村民們聚集在港口感謝他。" })); }
-  r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(page$);
+  if (q.url === "/api/ext/translate") {
+    let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => {
+      try { const j = JSON.parse(b); if (j.text) seenLangs.push(j.lang || "en"); } catch { /* */ }
+      r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ text: "當老燈塔看守人終於退休時，村民們聚集在港口感謝他。" }));
+    });
+    return;
+  }
+  r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(q.url === "/multi" ? multi$ : page$);
 });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 const port = srv.address().port;
@@ -21,6 +32,7 @@ L.patchForTest(ext, port);
 const browser = await L.launch(udd);
 let ok = false, detail = "";
 try {
+  
   const { sw } = await L.install(browser, ext, []);
   await sw.evaluate(() => chrome.storage.local.set({ trEngine: "local-1.8b", linkEngine: "rules", senseEngine: "dict", openaiKey: "", prefetchAudio: false, ttsEngine: "system" }));
   const page = await browser.newPage();
@@ -41,8 +53,16 @@ try {
   await page.waitForFunction(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector("details.vocab").open, { timeout: 2000 });
   const saved = await sw.evaluate(async () => { for (let i = 0; i < 20 && !(await chrome.storage.local.get("vocabOpen")).vocabOpen; i++) await new Promise((r) => setTimeout(r, 50)); return (await chrome.storage.local.get("vocabOpen")).vocabOpen; });
   const vocabOk = v0 === false && /生词（\d+）/.test(c.text) && saved === true;
-  ok = r.ok && !/超时/.test(c.err) && pauseOk && vocabOk;
-  detail = `${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} vocab closed=${v0 === false} remembered=${saved}`;
+  // bilingual page on a ja/es/en/zh page: Chrome Translator is unavailable headless → local model with detected source language
+  seenLangs.length = 0;
+  await page.goto(`http://127.0.0.1:${port}/multi`, { waitUntil: "domcontentloaded" });
+  await sw.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); await self.toggleBilingualPage(tab); });
+  await page.waitForFunction(() => document.querySelectorAll(".ft-bi:not(.ft-wait)").length >= 3, { timeout: 4000 }).catch(() => {});
+  const bi = await page.evaluate(() => [...document.querySelectorAll("p")].map((p) => !!p.querySelector(".ft-bi:not(.ft-wait)")));
+  const langs = [...seenLangs].sort().join(",");
+  const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja";
+  ok = r.ok && !/超时/.test(c.err) && pauseOk && vocabOk && multiOk;
+  detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} | ${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} vocab closed=${v0 === false} remembered=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();

@@ -29,6 +29,7 @@
       "js": [
         "lib/util.js",
         "lib/trace.js",
+        "lib/lang.js",
         "lib/bitrans.js",
         "content.js"
       ],
@@ -52,6 +53,7 @@
         "https://m.youtube.com/*"
       ],
       "js": [
+        "lib/lang.js",
         "lib/bitrans.js",
         "yt.js"
       ],
