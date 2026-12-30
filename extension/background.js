@@ -126,11 +126,12 @@ async function reinjectContentScripts() {
 // 除错报告：版本、设定（金钥遮罩）、最近的 trace 与错误、背景状态
 async function debugReport(card) {
   const s = await getSettings();
-  const masked = Object.fromEntries(Object.entries(s).map(([k, v]) => [k, /Key$/.test(k) ? (v ? `set (${String(v).length} chars)` : "") : v]));
   const { traces, errors } = await FTTrace.snapshot();
-  return { version: chrome.runtime.getManifest().version, at: new Date().toISOString(), userAgent: navigator.userAgent,
-    settings: masked, diagnostics: diagnostics(), card: card || null,
-    trace: card?.traceId ? traces.find((t) => t.id === card.traceId) || null : traces[0] || null, traces: traces.slice(0, 10), errors };
+  const secrets = Object.entries(s).filter(([k]) => /key$/i.test(k)).map(([, v]) => v);
+  // 整份报告深层遮罩：设定里的金钥只留长度；trace / 错误 / 卡片里若夹带金钥字串也会被换掉
+  return FTUtil.redactSecrets({ version: chrome.runtime.getManifest().version, at: new Date().toISOString(), userAgent: navigator.userAgent,
+    settings: s, diagnostics: diagnostics(), card: card || null,
+    trace: card?.traceId ? traces.find((t) => t.id === card.traceId) || null : traces[0] || null, traces: traces.slice(0, 10), errors }, secrets);
 }
 
 // =====================================================================

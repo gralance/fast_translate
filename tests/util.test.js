@@ -80,3 +80,22 @@ test("organizeLinking: dedupes pairs and weak forms, groups weak forms separatel
   assert.equal(FTUtil.organizeLinking(items, { showWeak: false }).weak.length, 0);
   assert.deepEqual(FTUtil.organizeLinking(undefined), { main: [], weak: [] });
 });
+
+test("redactSecrets never leaks the API key anywhere in a debug report", () => {
+  const key = "sk-proj-ABCDEFGHIJKLMNOP1234567890";
+  const report = {
+    settings: { openaiKey: key, openaiModel: "gpt-x", emptyKey: "" },
+    errors: [{ message: `401 Incorrect API key provided: ${key}` }],
+    traces: [{ steps: [{ reason: "auth Bearer " + key }, { note: "other sk-otherSecret123456" }] }],
+    card: { text: "hello", n: 3, ok: true, nil: null },
+  };
+  const out = globalThis.FTUtil.redactSecrets(report, [key]);
+  const json = JSON.stringify(out);
+  assert.ok(!json.includes(key), json);
+  assert.ok(!json.includes("otherSecret123456"));
+  assert.strictEqual(out.settings.openaiKey, `set (${key.length} chars)`);
+  assert.strictEqual(out.settings.emptyKey, "");
+  assert.strictEqual(out.settings.openaiModel, "gpt-x");
+  assert.deepStrictEqual(out.card, report.card);
+  assert.strictEqual(report.settings.openaiKey, key, "input not mutated");
+});

@@ -6,6 +6,25 @@
   const HTML_ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => HTML_ESC[c]);
 
+  // 除错报告用：深层复制并遮罩秘密。名字以 Key 结尾的栏位只留「是否设定、长度」；
+  // 任何字串里出现的已知金钥或 sk-… 样式都换成遮罩（错误讯息、trace 可能夹带金钥）
+  const maskSecret = (v) => (v ? `set (${String(v).length} chars)` : "");
+  function redactSecrets(value, secrets = []) {
+    const known = secrets.filter((k) => typeof k === "string" && k.length >= 8);
+    const scrub = (str) => {
+      for (const k of known) str = str.split(k).join("[REDACTED]");
+      return str.replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-[REDACTED]");
+    };
+    const walk = (v, key, depth) => {
+      if (typeof key === "string" && /key$/i.test(key) && typeof v === "string") return maskSecret(v);
+      if (typeof v === "string") return scrub(v);
+      if (!v || typeof v !== "object" || depth > 20) return v;
+      if (Array.isArray(v)) return v.map((x) => walk(x, null, depth + 1));
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x, k, depth + 1)]));
+    };
+    return walk(value, null, 0);
+  }
+
   // Uint8Array → base64；分块避免 String.fromCharCode 参数过多
   function bytesToBase64(bytes) {
     let bin = "";
@@ -77,5 +96,5 @@
     return { main, weak };
   }
 
-  g.FTUtil = { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject, organizeLinking };
+  g.FTUtil = { escapeHtml, redactSecrets, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject, organizeLinking };
 })(typeof self !== "undefined" ? self : globalThis);
