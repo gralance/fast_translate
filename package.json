@@ -1,0 +1,30 @@
+{
+  "name": "fast_translate",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "npm run lint && node --test tests/*.test.js",
+    "e2e": "node tests/e2e/run.mjs",
+    "lint": "eslint extension tests"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/gralance/fast_translate.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/gralance/fast_translate/issues"
+  },
+  "homepage": "https://github.com/gralance/fast_translate#readme",
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "puppeteer-core": "^26.3.0"
+  },
+  "private": true
+}

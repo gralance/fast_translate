@@ -10,3 +10,4 @@ venv/
 # 构建字典用的原始资料（可重新下载）
 *.csv
 cmudict*.dict
+node_modules/
