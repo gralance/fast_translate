@@ -305,7 +305,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, rec: null, score: null, localData: null, localTranslation: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -364,7 +364,12 @@
       return false;
     }
     port.onDisconnect.addListener(() => { if (current === me) handlePortDisconnect(me); });
-    port.onMessage.addListener((m) => { if (current === me) handlePortMessage(me, m, t0); });
+    port.onMessage.addListener((m) => {
+      me.rx.received++;
+      if (current !== me) { me.rx.ignored++; me.rx.why = "卡片已换新"; return; }
+      try { handlePortMessage(me, m, t0); }
+      catch (e) { me.rx.errors++; me.rx.why = `${m?.type} ${m?.name || ""}: ${e.message}`; console.warn("[ft:content] port message failed", m?.type, e); }
+    });
     return true;
   }
 
@@ -408,8 +413,8 @@
       const timeout = new Promise((r) => setTimeout(() => r(null), 2000));
       Promise.race([diag, timeout]).then((d) => {
         if (current !== me) return;
-        me.error += d ? ` 〔诊断：背景 v${d.version}，已运行 ${d.upSec}s，词典${d.dict ? "已载入" : "未载入"}，进行中 ${d.inflight}，最后请求 ${d.lastEnrich ? d.lastEnrich.step + "，" + d.lastEnrich.agoSec + "s 前" : "无（背景没收到请求）"}〕`
-          : " 〔诊断：背景程式没有回应〕";
+        me.error += d ? ` 〔诊断：背景 v${d.version}，已运行 ${d.upSec}s，词典${d.dict ? "已载入" : "未载入"}，进行中 ${d.inflight}，最后请求 ${d.lastEnrich ? d.lastEnrich.step + "，" + d.lastEnrich.agoSec + "s 前" : "无（背景没收到请求）"}${d.port ? `，背景送出 ${d.port.posted}／失败 ${d.port.failed}${d.port.lastError ? "（" + d.port.lastError + "）" : ""}${d.port.handlerError ? "，错误：" + d.port.handlerError : ""}` : ""}，卡片收到 ${me.rx.received}${me.rx.ignored || me.rx.errors ? `（忽略 ${me.rx.ignored}、出错 ${me.rx.errors}：${me.rx.why}）` : ""}〕`
+          : ` 〔诊断：背景程式没有回应，卡片收到 ${me.rx.received}〕`;
         render();
       }).catch((e) => { if (current === me) { me.error += ` 〔诊断失败：${e.message}〕`; render(); } });
     }, SECTION_TIMEOUT_MS);

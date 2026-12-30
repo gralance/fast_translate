@@ -51,9 +51,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
 // 卡片超时时回报背景程式状态，方便不开 DevTools 就能判断卡在哪里
 const SW_STARTED = Date.now();
 let lastEnrich = null; // { at, step }
+const portStats = { posted: 0, failed: 0, lastError: "", handlerError: "" }; // 卡片连线：送出/失败次数与最后错误
 function diagnostics() {
   return { version: chrome.runtime.getManifest().version, upSec: Math.round((Date.now() - SW_STARTED) / 1000),
-    dict: FTPhon.ready, inflight: inflight.size, lastEnrich: lastEnrich && { ...lastEnrich, agoSec: Math.round((Date.now() - lastEnrich.at) / 1000) } };
+    dict: FTPhon.ready, inflight: inflight.size, lastEnrich: lastEnrich && { ...lastEnrich, agoSec: Math.round((Date.now() - lastEnrich.at) / 1000) }, port: { ...portStats } };
 }
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
@@ -188,6 +189,7 @@ async function biTranslate(texts, context = "") {
 // =====================================================================
 const { TR_SYSTEM, LINK_SYSTEM, PICK_SYSTEM, GLOSS_SYSTEM, linkPrompt, mergeLinking, vocabFromLocal, needsPick, pickPrompt, glossPrompt, applyPicks, parseLinking, cleanTranslation } = FTEnrich;
 const sectionCache = new LRU(600);   // section|engine|text -> data
+const audioCache = new LRU(100);     // engine|voice|rate|text -> Promise<base64>
 const inflight = new Map();          // text -> { ctrl, s, local, claimed, sections: {name: Promise} }
 const LOCAL_SERVER = "http://127.0.0.1:5317";
 const LOCAL_MODELS = { "local-1.8b": "HY-MT1.5-1.8B-Q8_0.gguf", "local-7b": "Hunyuan-MT-7B.Q4_K_M.gguf" };
@@ -382,7 +384,11 @@ function cancelPrefetch(text) {
   console.log(LOG, "prefetch cancelled");
 }
 
+// 朗读预取只是加速：任何错误（包括同步 throw）都不能影响卡片
 function prefetchAudio(text, s) {
+  try { prefetchAudioNow(text, s); } catch (e) { console.warn(LOG, "audio prefetch failed", errText(e)); }
+}
+function prefetchAudioNow(text, s) {
   if (!s.prefetchAudio) return;
   if (isRealtime(s)) realtimeMsg("rt-prefetch", text, 1, s).catch((e) => console.warn(LOG, "realtime prefetch failed", errText(e)));
   else if (pickTts(s) !== "system") synth(text, 1, s).catch((e) => console.warn(LOG, "tts prefetch failed", errText(e)));
@@ -396,8 +402,8 @@ async function handleEnrich(text, post, signal) {
   job.claimed = true;
   lastEnrich.step = "sections running";
   signal.addEventListener("abort", () => job.ctrl.abort()); // 卡片关闭：中止未完成的请求
-  prefetchAudio(text, job.s);
   const t0 = performance.now();
+  setTimeout(() => prefetchAudio(text, job.s)); // 可选的加速，放在区块之后、且绝不让它中断区块回报
   // 本地分析只当后备资料：不阻塞各区块（之前在这里 await，offscreen 卡住时整张卡片一直转圈）
   job.local.then((d) => d && post({ type: "local", data: d }), () => {});
   await Promise.all(Object.entries(job.sections).map(async ([name, promise]) => {
@@ -410,6 +416,7 @@ async function handleEnrich(text, post, signal) {
       post({ type: "section", name, failed: true, offline: isOfflineError(e), message: errText(e) });
     }
   }));
+  lastEnrich.step = "sections posted";
   if (!signal.aborted) console.log(LOG, `enrich all sections done ${Math.round(performance.now() - t0)} ms after click`);
 }
 
@@ -693,7 +700,10 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "ft") return;
   const ctrl = new AbortController();
   port.onDisconnect.addListener(() => ctrl.abort()); // 卡片关闭：中止进行中的大模型请求
-  const post = (m) => { try { port.postMessage(m); } catch { /* 连线已断 */ } };
+  const post = (m) => {
+    try { port.postMessage(m); portStats.posted++; }
+    catch (e) { portStats.failed++; portStats.lastError = `${m?.type}${m?.name ? " " + m.name : ""}: ${errText(e)}`; console.warn(LOG, "post failed", portStats.lastError); }
+  };
 
   const handlers = {
     warm: () => ensureOffscreen(),
@@ -711,6 +721,6 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!handler) return console.warn(LOG, "unknown port message", msg?.type);
     Promise.resolve()
       .then(() => handler(msg))
-      .catch((e) => console.warn(LOG, `port "${msg.type}" failed`, e));
+      .catch((e) => { portStats.handlerError = `${msg.type}: ${errText(e)}`; console.warn(LOG, `port "${msg.type}" failed`, e); });
   });
 });
