@@ -11,12 +11,12 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EXT = path.join(HERE, "../extension");
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : d; };
-const MODELS = arg("--models", "/Users/lance/lecture-transcriber/models");
+const MODELS = arg("--models", process.env.LT_MODELS || path.resolve("../lecture-transcriber/models"));
 const PORT = +arg("--port", 5401);
 const LLAMA = process.env.LLAMA_SERVER || "/opt/homebrew/bin/llama-server";
 const DOT_LEAD_MS = 800; // 小圆点出现到点击的时间（预取可提前这么久开始）
 
-const LT = arg("--lt", "/Users/lance/lecture-transcriber");
+const LT = arg("--lt", process.env.LT_DIR || path.resolve("../lecture-transcriber"));
 const { splitSentences, EXT_LLAMA_ARGS } = await import(path.join(LT, "lib/ext-translate.js"));
 const paras = JSON.parse(fs.readFileSync(path.join(HERE, "paragraphs.json"), "utf8"));
 paras.push({ text: paras[13].text + " " + paras[14].text, terms: [...paras[13].terms, ...paras[14].terms], link: [...paras[13].link, ...paras[14].link] }); // ~135 词

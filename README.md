@@ -217,7 +217,7 @@ Full policy: [PRIVACY.md](PRIVACY.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 Lance (gralance).
+[MIT](LICENSE) © 2026 gralance.
 Bundled data and code: CMU Pronouncing Dictionary (BSD-style), ECDICT (MIT), opencc-js (MIT; dictionaries Apache-2.0); see [`extension/data/THIRD_PARTY_LICENSES.txt`](extension/data/THIRD_PARTY_LICENSES.txt).
 
 ---

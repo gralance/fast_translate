@@ -1,5 +1,5 @@
 // FTBackup：每日把 IndexedDB（attempts、enrich）与设定（不含 API key）导出为 JSON，
-// 存到 下载/FastTranslate-backup/（该文件夹由 scripts/setup_icloud_backup.sh 链接到 iCloud Drive）。
+// 存到 下载/FastTranslate-backup/（可自行把该文件夹链接到任何云端硬碟同步）。
 // rolling：只保留最近 KEEP_DAYS 天的备份档。依赖 lib/store.js、lib/util.js。
 (function (g) {
   const DIR = "FastTranslate-backup";
