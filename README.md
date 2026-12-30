@@ -41,10 +41,10 @@ flowchart LR
   end
 
   subgraph SW["Service worker (background.js)"]
-    EN["enrich.js<br/>4 parallel sections"]
+    EN["bg/enrich.js<br/>4 parallel sections"]
     PH["phon.js<br/>CMUdict + ECDICT<br/>(local, ~0 ms)"]
     RL["Linking rules<br/>(local, ~0 ms)"]
-    Q["LLM limiter<br/>max 10 in flight"]
+    Q["limiter.js<br/>max 10 LLM calls in flight"]
     C["Cache<br/>LRU + IndexedDB"]
     T["trace.js<br/>step tracing"]
   end
@@ -164,7 +164,22 @@ npm test          # lint + unit tests
 npm run e2e       # headless smoke test (needs Chrome for Testing)
 ```
 
-Code layout: `extension/background.js` (service worker), `extension/content.js` (card), `extension/lib/` (enrich, phon, store, trace, settings, biqueue), `extension/page.js`, `yt.js`, `pdfview.js`, and `bench/`.
+Code layout:
+
+| Path | Responsibility |
+|---|---|
+| `extension/background.js` | Service worker entry: loads the modules below and wires events (messages, card ports, context menus, shortcuts, install/update self-heal, backup alarm, debug report) |
+| `extension/bg/core.js` | Shared by all bg modules: log prefix, `getSettings`, `withTimeout`, key checks |
+| `extension/bg/llm.js` | HTTP calls to OpenAI / Anthropic / the optional local model; bilingual batch translation |
+| `extension/bg/enrich.js` | Selection card: per-section runners (tr / ipa / link / vocab), caching, prefetch jobs |
+| `extension/bg/audio.js` | TTS engines, OpenAI Realtime, offscreen document lifecycle, playback |
+| `extension/bg/shadowing.js` | Shadowing: recording via offscreen and pronunciation scoring |
+| `extension/content.js` | Selection dot + card UI (closed shadow DOM) |
+| `extension/offscreen.js` | Audio playback, Realtime PCM streaming, microphone recording |
+| `extension/lib/` | Pure / shared helpers: `enrich`, `phon`, `lang`, `limiter`, `biqueue`, `bitrans`, `store`, `trace`, `settings`, `backup`, `util` |
+| `extension/page.js`, `yt.js`, `pdfview.js` | Whole-page bilingual, YouTube subtitles, PDF viewer |
+
+The `bg/*.js` files share one global scope (`importScripts`); each declares what it provides in a `/* exported … */` comment, which ESLint reads so `no-undef` still catches typos. Startup side effects live only in `background.js`, after every module has loaded.
 
 ## Privacy & security
 

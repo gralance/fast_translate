@@ -22,39 +22,36 @@ function renderKeys() {
   b.hidden = !!cur[need];
   b.textContent = `尚未設定 ${cur.provider === "claude" ? "Anthropic" : "OpenAI"} API Key：選字卡片的大模型功能將無法使用，請在下方貼上金鑰。`;
 }
-chrome.storage.local.get(DEFAULTS, (s) => {
-  cur = s;
+function fillForm(s) {
   for (const k in DEFAULTS) {
     const el = $(k);
-    if (!el || KEYS.includes(k)) continue;
+    if (!el || KEYS.includes(k)) continue; // 金钥栏位永远留空，只显示遮罩状态
     if (typeof DEFAULTS[k] === "boolean") { el.checked = s[k]; continue; }
     el.value = s[k];
     if (el.tagName === "SELECT" && el.value !== s[k]) el.value = DEFAULTS[k]; // 舊值已不在選單中
   }
-  renderKeys();
-});
+}
+chrome.storage.local.get(DEFAULTS, (s) => { cur = s; fillForm(s); renderKeys(); });
 
 // ---------- 自動儲存 ----------
 let flashT;
 function flash() { $("saved").classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => $("saved").classList.remove("show"), 1200); }
 async function save(o) { Object.assign(cur, o); await chrome.storage.local.set(o); renderKeys(); flash(); }
-const timers = {};
-for (const k in DEFAULTS) {
-  const el = $(k);
-  if (!el) continue;
-  const commit = () => {
-    if (KEYS.includes(k)) {
-      const v = el.value.trim();
-      if (!v) return; // 留空絕不覆寫已存的金鑰
-      el.value = ""; return save({ [k]: v });
-    }
-    const v = typeof DEFAULTS[k] === "boolean" ? el.checked : el.value.trim() || DEFAULTS[k];
-    save({ [k]: v });
-  };
-  const deb = () => { clearTimeout(timers[k]); timers[k] = setTimeout(commit, 500); };
-  el.addEventListener(el.tagName === "INPUT" && !["checkbox"].includes(el.type) ? "input" : "change", deb);
-  if (el.tagName === "INPUT") el.addEventListener("blur", () => { clearTimeout(timers[k]); commit(); });
+
+// 栏位 → 储存值；金钥留空時絕不覆寫已存的金鑰（回传 null＝不储存）
+function fieldValue(k, el) {
+  if (KEYS.includes(k)) { const v = el.value.trim(); if (v) el.value = ""; return v || null; }
+  return typeof DEFAULTS[k] === "boolean" ? el.checked : el.value.trim() || DEFAULTS[k];
 }
+
+function bindAutoSave(k, el) {
+  let timer;
+  const commit = () => { const v = fieldValue(k, el); if (v !== null) save({ [k]: v }).catch((e) => console.warn("[ft:options] save failed", k, e)); };
+  const debounced = () => { clearTimeout(timer); timer = setTimeout(commit, 500); };
+  el.addEventListener(el.tagName === "INPUT" && el.type !== "checkbox" ? "input" : "change", debounced);
+  if (el.tagName === "INPUT") el.addEventListener("blur", () => { clearTimeout(timer); commit(); });
+}
+for (const k in DEFAULTS) if ($(k)) bindAutoSave(k, $(k));
 document.querySelectorAll("[data-clear]").forEach((b) => (b.onclick = () => {
   const k = b.dataset.clear;
   if (!cur[k] || !confirm("確定清除已儲存的金鑰？")) return;
