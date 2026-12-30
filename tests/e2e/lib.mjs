@@ -145,7 +145,8 @@ export async function readCard(page) {
       ipa: [...card.querySelectorAll(".src ~ .ipa, .ipa.linked")].map((e) => e.innerText).find((t) => /^(连读|連讀)/.test(t)) || "",
       stdIpaShown: [...card.querySelectorAll(".ipa")].some((e) => /^(标准|標準)/.test(e.innerText)),
       rect: (() => { const r = card.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vh: innerHeight, vw: innerWidth }; })(),
-      links: [...card.querySelectorAll(".lk")].filter((e) => !e.closest("details")).length,
+      // visible linking rows: inside the (open) collapsible 连音 section, excluding the 「显示全部」 overflow list
+      links: [...card.querySelectorAll(".lk")].filter((e) => !e.closest("details.senses") && (e.closest("details.sec")?.open ?? true)).length,
       vocabOpen: q("details.vocab")?.open ?? null,
       words: [...card.querySelectorAll(".sec .w")].map((e) => e.textContent.replace(/\s+/g, " ").trim()),
       spinners: card.querySelectorAll(".ph, .spin").length,
