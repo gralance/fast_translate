@@ -90,7 +90,7 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     await p2.screenshot({ path: path.join(shotDir, `${ref}-fresh-tab.png`) });
     const c = r.card;
     add("fresh tab: IPA (dictionary) within 17 s", r.ok && !!c.ipa, summarize(r));
-    add("fresh tab: translation or clear error, no 〔诊断〕 timeout", r.ok && (L.cjkCount(c.tr) >= 4 || /課堂逐字稿|App|API|Key/i.test(c.err)) && !/超时/.test(c.err), `err=${c.err}`);
+    add("fresh tab: translation or clear error, no 〔诊断〕 timeout", r.ok && (L.cjkCount(c.tr) >= 4 || /課堂逐字稿|App|API|Key|Chrome/i.test(c.err) || /正在下載 Chrome 翻譯模型/.test(c.text || "")) && !/超时/.test(c.err), `tr=${c.tr} err=${c.err}`);
   } catch (e) {
     add("ran without exception", false, step + ": " + e.stack.split("\n").slice(0, 3).join(" | "));
   } finally {

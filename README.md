@@ -21,7 +21,7 @@ Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF read
 | **YouTube** | Bilingual subtitles with adjustable size, for any caption language. Japanese, Korean, Chinese and Thai captions (including auto-generated ones without punctuation) are regrouped into whole sentences before translation; see [`bench/SEGMENT_EVAL.md`](bench/SEGMENT_EVAL.md). |
 | **PDF** | Bilingual PDF reader. |
 | **Taiwan phrasing** | All Chinese output (card, whole page, YouTube, PDF) goes through OpenCC s2twp: 软件→軟體, 视频→影片, 信息→資訊. On by default; can be turned off in Settings → 基本. |
-| **One translation engine chain** | Every surface (card, whole page, YouTube, PDF) uses the same order: **local model** (HY-MT 1.8B / Hunyuan-MT 7B via the lecture-transcriber app, if it is running) → **OpenAI** (if a key is set) → **Chrome built-in Translator** (last resort). The card shows which engine produced the translation; whole-page mode shows a short toast. |
+| **One translation engine chain** | Every surface (card, whole page, YouTube, PDF) uses the same order: **local model** (HY-MT 1.8B / Hunyuan-MT 7B via the lecture-transcriber app, if it is running) → **OpenAI** (if a key is set) → **Chrome built-in Translator** (last resort). The card shows which engine produced the translation; whole-page mode shows a short toast. Chrome's language packs download automatically on your first click (dot, page) when they are needed, with progress shown; a welcome page after install can prepare en/ja/ko in one click. |
 | **Standalone** | Needs nothing else: without the app or a key it still translates with Chrome's built-in Translator. |
 
 ## Install

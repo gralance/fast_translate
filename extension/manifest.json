@@ -30,6 +30,7 @@
         "lib/util.js",
         "lib/trace.js",
         "lib/lang.js",
+        "lib/engine.js",
         "lib/bitrans.js",
         "content.js"
       ],
@@ -55,6 +56,7 @@
       "js": [
         "lib/trace.js",
         "lib/lang.js",
+        "lib/engine.js",
         "lib/bitrans.js",
         "lib/segment.js",
         "yt.js"

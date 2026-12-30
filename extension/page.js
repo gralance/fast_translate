@@ -100,8 +100,33 @@
     setTimeout(() => t.remove(), 2200);
   }
 
+  // Chrome 内建翻译模型下载（第一次点击网页时自动开始）：显示进度；完成后重新翻译之前失败的段落
+  let dlNote = null;
+  function downloadNote(text) {
+    if (!text) { dlNote?.remove(); dlNote = null; return; }
+    if (!dlNote) {
+      dlNote = document.createElement("div");
+      dlNote.style.cssText = "position:fixed;z-index:2147483647;left:16px;bottom:16px;background:#1f2328;color:#fff;padding:8px 14px;border-radius:8px;font:13px -apple-system,'PingFang TC',sans-serif;box-shadow:0 4px 16px rgba(0,0,0,.3)";
+      document.documentElement.append(dlNote);
+    }
+    dlNote.textContent = text;
+  }
+  const offDownload = FTBi.onDownload((ev) => {
+    if (!S.on) return;
+    if (ev.state === "need-gesture") downloadNote("中英對照：點一下網頁任意處，開始下載 Chrome 內建翻譯模型");
+    else if (ev.state === "start" || ev.state === "progress") downloadNote(`正在下載 Chrome 翻譯模型（${ev.lang}）… ${ev.pct}%`);
+    else {
+      downloadNote("");
+      if (ev.state !== "ready") return toast("Chrome 翻譯模型下載失敗");
+      // 之前没翻成的段落（有 data-ftbi 但没有译文）：重新排队
+      document.querySelectorAll("[data-ftbi]").forEach((el) => { if (!el.querySelector(":scope > .ft-bi")) delete el.dataset.ftbi; });
+      scan();
+    }
+  });
+
   S.off = () => {
     S.on = false;
+    offDownload(); downloadNote("");
     io.disconnect(); mo.disconnect(); queue.clear(); clearTimeout(mt);
     document.querySelectorAll(".ft-bi").forEach((n) => n.remove());
     document.querySelectorAll("[data-ftbi]").forEach((n) => delete n.dataset.ftbi);

@@ -156,9 +156,10 @@ try {
   await configure({}, DEAD_PORT);
   for (const [pageKey, via, idx] of [["local", "dot", nextLocal()], ["wiki", "alt-t", 1]]) {
     const name = `standalone (no app, no key) ${pageKey} ${via}`;
-    const r = await openCard({ pageKey, via, idx, pred: (c) => settled(c) && !!c.err, timeout: 15000 }).catch((e) => ({ ok: false, card: {}, why: e.message }));
+    // last resort: Chrome built-in (the dot click / first click downloads its model), or a clear error if it is unavailable
+    const r = await openCard({ pageKey, via, idx, pred: (c) => settled(c) && (!!c.err || /Chrome 內建$/.test(c.tr)), timeout: 30000 }).catch((e) => ({ ok: false, card: {}, why: e.message }));
     await shot(page, name);
-    add(`${name}: clear error, no spinner ≤15 s`, r.ok && /課堂逐字稿|App/.test(r.card.err), r.why || summarize(r));
+    add(`${name}: Chrome built-in translation (tagged) or clear error, no spinner`, r.ok && (/Chrome 內建$/.test(r.card.tr) || /課堂逐字稿|App/.test(r.card.err)), r.why || summarize(r));
     add(`${name}: linked IPA still shown (dictionary)`, !!r.card.ipa, r.card.ipa?.slice(0, 60));
   }
 
@@ -167,9 +168,11 @@ try {
   const stub = await start404(stubPort);
   await configure({}, stubPort);
   {
-    const r = await openCard({ pageKey: "local", via: "alt-t", idx: nextLocal(), pred: (c) => settled(c) && !!c.err, timeout: 15000 });
+    const r = await openCard({ pageKey: "local", via: "alt-t", idx: nextLocal(), pred: (c) => settled(c) && (!!c.err || /Chrome 內建$/.test(c.tr)), timeout: 15000 });
     await shot(page, "old app 404");
-    add("old app (404): error says the app is too old, IPA shown", r.ok && /版本太旧/.test(r.card.err) && !!r.card.ipa, summarize(r));
+    const trace404 = (await traceOf(await cardTraceId())).steps.map((s) => s.error?.message || "").join(" ");
+    add("old app (404): falls through to Chrome built-in (or errors saying the app is too old), IPA shown",
+      r.ok && !!r.card.ipa && (/版本太旧/.test(r.card.err) || (/Chrome 內建$/.test(r.card.tr) && /版本太旧/.test(trace404))), summarize(r));
   }
   stub.close();
 

@@ -23,7 +23,7 @@ const srv = http.createServer((q, r) => {
     });
     return;
   }
-  r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(q.url === "/multi" ? multi$ : page$);
+  r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(q.url.startsWith("/multi") ? multi$ : page$);
 });
 await new Promise((r) => srv.listen(0, "127.0.0.1", r));
 const port = srv.address().port;
@@ -38,6 +38,7 @@ try {
   const { sw } = await L.install(browser, ext, []);
   await sw.evaluate(() => chrome.storage.local.set({ localModel: "1.8b", linkEngine: "rules", senseEngine: "dict", openaiKey: "", prefetchAudio: false, ttsEngine: "system" }));
   const page = await browser.newPage();
+  if (process.env.SMOKE_WAIT_DL) page.on("console", (m) => /ft:/.test(m.text()) && console.log("[page]", m.text().slice(0, 200)));
   await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: "domcontentloaded" });
   await L.waitReady(page, 5000);
   await L.dragSelect(page, "p", 0, 30);
@@ -74,14 +75,16 @@ try {
   // app down + no OpenAI key: the background skips both at once (connection refused) → Chrome built-in, or a clear error if headless has no Translator
   const deadPort = await L.freeBase(1);
   // eslint-disable-next-line no-undef -- runs in the service worker (test patch: `var` in bg/translate.js)
-  await sw.evaluate((u) => { LOCAL_SERVER = u; }, `http://127.0.0.1:${deadPort}`);
+  await sw.evaluate((u) => { LOCAL_SERVER = u; resetTranslateCache(); }, `http://127.0.0.1:${deadPort}`);
   await page.goto(`http://127.0.0.1:${port}/multi?down`, { waitUntil: "domcontentloaded" });
   const tDown = Date.now();
   await toggle();
-  await page.waitForFunction(() => [...document.querySelectorAll("[data-ft-toast]")].some((t) => /Chrome 內建|沒有可用的翻譯引擎/.test(t.textContent)), { timeout: 4000 }).catch(() => {});
+  await page.waitForFunction(() => [...document.querySelectorAll("[data-ft-toast]")].some((t) => /Chrome 內建|沒有可用的翻譯引擎|Chrome 內建翻譯模型/.test(t.textContent)), { timeout: 4000 }).catch(() => {});
   const toastDown = await toasts(), downMs = Date.now() - tDown;
+  if (process.env.SMOKE_WAIT_DL) { await L.sleep(+process.env.SMOKE_WAIT_DL); console.log("after wait:", JSON.stringify(await page.evaluate(() => ({ url: location.href, notes: [...document.documentElement.children].filter((d) => d.tagName === "DIV").map((d) => d.textContent), bi: [...document.querySelectorAll("p")].map((p) => p.innerText) })))); }
   const downBuiltin = /中英對照：使用Chrome 內建翻譯/.test(toastDown);
-  const downOk = (downBuiltin || /沒有可用的翻譯引擎/.test(toastDown)) && downMs < 3000;
+  // headless may already have the en pack, start downloading it (puppeteer's evaluate counts as a gesture), or need a click first
+  const downOk = (downBuiltin || /沒有可用的翻譯引擎|正在下載 Chrome|點一下網頁/.test(toastDown)) && !/下載失敗/.test(toastDown) && downMs < 3000;
   ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk;
   detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) { detail = e.message; }

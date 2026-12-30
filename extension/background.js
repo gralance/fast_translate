@@ -69,6 +69,8 @@ chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   const now = chrome.runtime.getManifest().version;
   if (reason === "update") console.log(LOG, `updated from ${previousVersion} to ${now}`);
+  // 第一次安装：欢迎页（一键准备 Chrome 内建翻译模型）
+  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }).catch((e) => console.warn(LOG, "open welcome failed", errText(e)));
   if (reason === "install" || reason === "update") selfHeal(reason).catch((e) => FTTrace.error("bg", null, "self-heal failed", e));
 });
 
@@ -145,7 +147,7 @@ async function toggleBilingualPage(tab) {
   if (!tab?.id) return;
   if (isPdfUrl(tab.url)) return openPdfViewer(tab.url);
   try {
-    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/lang.js", "lib/bitrans.js", "lib/biqueue.js", "page.js"] });
+    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/lang.js", "lib/engine.js", "lib/bitrans.js", "lib/biqueue.js", "page.js"] });
     if (res?.[0]?.result) bilingualTabs.add(tab.id); else bilingualTabs.delete(tab.id);
     setPageMenuTitle(tab.id);
   } catch (e) {

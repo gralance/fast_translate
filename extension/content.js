@@ -21,9 +21,17 @@
   FTTrace.captureGlobalErrors("content", (where) => where.includes(chrome.runtime.getURL("")));
 
   // Chrome 内建翻译（Translator API，离线可用）：引擎链的最后手段（本地 App 与 OpenAI 都不能用时）；与双语对照共用 lib/bitrans.js
-  FTBi.getTranslator();
+  // 只有背景引擎都失败时才用（才会下载）；下载进度显示在卡片上，下载完成自动补上译文
+  FTBi.onDownload((ev) => {
+    const me = current;
+    if (!me || me.sec.tr !== "fallback" || me.translation) return;
+    if (ev.state === "start" || ev.state === "progress") { me.error = ""; me.status = `正在下載 Chrome 翻譯模型… ${ev.pct}%`; render(); }
+    else if (ev.state === "ready") { me.status = ""; fetchLocalTranslation(me); }
+  });
   const CHROME_TAG = "Chrome 內建";
-  const noEngineMsg = (me) => `${me.trError || "沒有可用的翻譯引擎"}。請開啟課堂逐字稿 App，或在設定頁填入 OpenAI API Key（此 Chrome 的內建翻譯也無法使用）。`;
+  const noEngineMsg = (me) => FTBi.builtinState() === "need-gesture"
+    ? "Chrome 內建翻譯模型需要下載：點一下網頁任意處即可開始，完成後再選一次文字（或開啟課堂逐字稿 App / 設定 OpenAI API Key）。"
+    : `${me.trError || "沒有可用的翻譯引擎"}。請開啟課堂逐字稿 App，或在設定頁填入 OpenAI API Key（此 Chrome 的內建翻譯也無法使用）。`;
 
   // 选取文字时预热（启动本地词典）
   let warmed = 0;
@@ -358,7 +366,10 @@
   // 区块失败：改用本地后备（离线词典 / 规则 / Chrome 内建翻译）
   function applyFallback(me, name) {
     const d = me.localData;
-    if (name === "tr") { me.translation = me.localTranslation || ""; me.trEngine = me.translation ? CHROME_TAG : ""; }
+    if (name === "tr") {
+      me.translation = me.localTranslation || ""; me.trEngine = me.translation ? CHROME_TAG : "";
+      if (!me.builtinStarted) { me.builtinStarted = true; fetchLocalTranslation(me); } // 最后手段；点小圆点的手势还有效，需要时可直接下载模型
+    }
     else if (name === "ipa") me.ipa = d?.ipa || null;
     else if (name === "link") me.linking = d?.linking || [];
     else if (name === "vocab") me.words = (d?.words || []).map((w) => ({ ...w, senses: [], pick: 0 }));
@@ -454,7 +465,8 @@
     me.localTranslation = out || "";
     if (me.sec.tr !== "fallback" || me.translation) return;
     // 背景引擎已经失败、而内建翻译比较晚才好：补上后备译文（没有结果就说明原因）
-    if (out) { me.translation = out; me.trEngine = CHROME_TAG; }
+    if (out) { me.translation = out; me.trEngine = CHROME_TAG; me.status = ""; }
+    else if (FTBi.builtinState() === "downloading") return; // 下载完成时由 onDownload 补上
     else if (!me.error) me.error = noEngineMsg(me);
     render();
   }
@@ -524,7 +536,6 @@
     port.postMessage({ type: "enrich", text, traceId: me.traceId });
     step(me, "enrich sent");
     setTimeout(() => onWatchdog(me), SECTION_TIMEOUT_MS);
-    await fetchLocalTranslation(me);
   }
 
   function onRuntimeMessage(msg) {

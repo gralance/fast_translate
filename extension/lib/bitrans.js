@@ -10,26 +10,68 @@
   catch (e) { console.warn("[ft:bitrans] cannot watch settings", e); }
 
   // Chrome 内建 Translator：每个来源语言一个实例（缓存）；不支援的语言对回传 null
-  //   优先 zh-Hant；该语言对只支援简体（zh）时改用 zh，译文标记 simplified，之后一律经 s2twp 转繁体
+  //   目标语言由 FTEngine.builtinPlan 决定（zh-Hant 优先，只支援简体就用 zh，译文标记 simplified，之后一律经 s2twp 转繁体）
+  //   需要下载时：有使用者手势就直接下载（monitor 回报进度）；没有就记下这个语言，等下一次点击 / 按键再下载。
+  //   只下载实际在网页上遇到的语言。
   const translators = new Map();
-  async function createTranslator(lang, target) {
-    const opts = { sourceLanguage: lang, targetLanguage: target };
-    const a = await Translator.availability(opts);
-    if (a === "unavailable") return null;
-    if (a !== "available" && !navigator.userActivation?.isActive) return null; // 需要下载：要有使用者手势
-    const tr = await Translator.create(opts);
-    tr.simplified = target === "zh";
-    return tr;
+  const wanted = new Set();         // 等手势才能下载的来源语言
+  const dlListeners = new Set();    // 下载进度：{ lang, state: "need-gesture"|"start"|"progress"|"ready"|"failed", pct }
+  const onDownload = (cb) => { dlListeners.add(cb); return () => dlListeners.delete(cb); };
+  const trace = (step, extra) => self.FTTrace?.step("bitrans", null, step, extra);
+  const downloading = new Set();
+  function emit(ev) {
+    if (ev.state === "start") downloading.add(ev.lang); else if (ev.state === "ready" || ev.state === "failed") downloading.delete(ev.lang);
+    trace(`builtin ${ev.state}`, ev);
+    dlListeners.forEach((cb) => { try { cb(ev); } catch (e) { console.warn("[ft:bitrans] download listener failed", e); } });
+  }
+
+  // 下一次使用者手势（点击 / 按键）时下载等待中的语言（含语言侦测模型）
+  let armed = false;
+  function armGesture() {
+    if (armed) return;
+    armed = true;
+    const fire = () => {
+      armed = false;
+      removeEventListener("pointerdown", fire, true); removeEventListener("keydown", fire, true);
+      self.FTLang?.prepareDetector?.();
+      for (const l of [...wanted]) { translators.delete(l); getTranslator(l); }
+    };
+    addEventListener("pointerdown", fire, true); addEventListener("keydown", fire, true);
+  }
+
+  async function openTranslator(lang) {
+    const avail = await FTEngine.builtinAvailability(lang);
+    const plan = FTEngine.builtinPlan(avail, !!navigator.userActivation?.isActive);
+    trace("builtin plan", { lang, avail, ...plan });
+    if (plan.action === "none") return null;
+    if (plan.action === "need-gesture") {
+      if (!wanted.has(lang)) { wanted.add(lang); emit({ lang, state: "need-gesture", pct: 0 }); }
+      armGesture();
+      return null;
+    }
+    const download = plan.action === "download";
+    if (download) emit({ lang, state: "start", pct: 0 });
+    try {
+      const tr = await Translator.create({ sourceLanguage: lang, targetLanguage: plan.target,
+        ...(download ? { monitor(m) { m.addEventListener("downloadprogress", (e) => emit({ lang, state: "progress", pct: Math.round(e.loaded * 100) })); } } : {}) });
+      tr.simplified = FTEngine.isSimplifiedTarget(plan.target);
+      wanted.delete(lang);
+      if (download) emit({ lang, state: "ready", pct: 100 });
+      return tr;
+    } catch (e) {
+      // 手势在查询 availability 期间过期（NotAllowedError）：不算失败，等下一次手势再下载
+      if (e?.name === "NotAllowedError") { wanted.add(lang); armGesture(); if (download) emit({ lang, state: "need-gesture", pct: 0 }); return null; }
+      if (download) emit({ lang, state: "failed", pct: 0 });
+      throw e;
+    }
   }
   function getTranslator(lang = "en") {
     if (!lang || lang === "auto" || lang === "zh") return Promise.resolve(null);
     if (translators.has(lang)) return translators.get(lang);
-    const p = (async () => {
-      if (!("Translator" in self)) return null;
-      return (await createTranslator(lang, "zh-Hant")) || (await createTranslator(lang, "zh"));
-    })().catch((e) => { console.warn("[ft:bitrans] Translator unavailable for", lang, e); return null; });
+    const p = (async () => ("Translator" in self ? openTranslator(lang) : null))()
+      .catch((e) => { console.warn("[ft:bitrans] Translator unavailable for", lang, e); return null; });
     translators.set(lang, p);
-    p.then((t) => { if (!t) translators.delete(lang); }); // 不可用时下次再试（例如等到有使用者手势才能下载）
+    p.then((t) => { if (!t && translators.get(lang) === p) translators.delete(lang); }); // 不可用时下次再试（例如等到有使用者手势才能下载）
     return p;
   }
 
@@ -89,7 +131,8 @@
       catch (e) { if (!e.noEngine) console.warn("[ft:bitrans] background translate failed, using Chrome built-in", e); else if (e.message) console.warn("[ft:bitrans]", e.message); }
       if (!res) {
         res = await viaBuiltin(todo, langs);
-        if (res.every((r) => r == null)) throw new Error("沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在設定頁填入 OpenAI API Key");
+        if (res.every((r) => r == null)) throw new Error(downloading.size ? "正在下載 Chrome 內建翻譯模型，完成後會自動翻譯" : wanted.size ? "Chrome 內建翻譯模型需要下載：點一下網頁任意處即可開始（或開啟課堂逐字稿 App / 設定 OpenAI API Key）"
+          : "沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在設定頁填入 OpenAI API Key");
         engine = CHROME_ENGINE;
       }
       if (engine) onEngine?.(engine);
@@ -112,5 +155,6 @@
     return letters >= 3;
   }
 
-  self.FTBi = { translate, translateBuiltin, needsTranslation, getTranslator, CHROME_ENGINE };
+  self.FTBi = { translate, translateBuiltin, needsTranslation, getTranslator, onDownload, CHROME_ENGINE,
+    builtinState: () => (downloading.size ? "downloading" : wanted.size ? "need-gesture" : "") };
 })();

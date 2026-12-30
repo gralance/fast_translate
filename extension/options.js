@@ -20,19 +20,35 @@ function renderKeys() {
 }
 
 // ---------- 翻譯引擎狀態（即時）：本地 App、OpenAI Key、Chrome 內建 → 實際的引擎順序 ----------
-async function chromeTranslatorState() {
-  if (!("Translator" in self)) return "unsupported";
-  try {
-    const a = await Translator.availability({ sourceLanguage: "en", targetLanguage: "zh-Hant" });
-    return a !== "unavailable" ? a : await Translator.availability({ sourceLanguage: "en", targetLanguage: "zh" });
-  } catch { return "unavailable"; }
+// Chrome 內建翻譯在「網頁」裡執行（content script），擴充頁面的結果不一定相同：兩邊都查，並顯示原始值方便診斷
+const TARGETS = FTEngine.BUILTIN_TARGETS;
+// 注入到網頁執行（不能引用外部變數）：回傳每個目標語言的 availability 原始值
+function pageAvailability(targets) {
+  if (!("Translator" in self)) return { api: false };
+  return Promise.all(targets.map((t) => Translator.availability({ sourceLanguage: "en", targetLanguage: t }).then((a) => [t, a], (e) => [t, `error: ${e.name}: ${e.message}`])))
+    .then((r) => ({ api: true, avail: Object.fromEntries(r) }));
 }
+async function builtinDiag() {
+  const ext = await pageAvailability(TARGETS).catch((e) => ({ api: false, error: e.message }));
+  let web = null;
+  try {
+    const [tab] = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
+    if (tab) web = { url: new URL(tab.url).host, ...(await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageAvailability, args: [TARGETS] }))[0].result };
+  } catch (e) { web = { api: false, error: e.message }; }
+  // 翻譯實際在網頁裡執行：以網頁結果為準。擴充頁面的結果不可靠（實測：網頁回報 available，擴充頁面卻回報 unavailable）
+  if (!web?.api) return { ext, web, state: web ? "unsupported" : "unknown" };
+  const plan = FTEngine.builtinPlan(web.avail, false);
+  return { ext, web, state: plan.action === "use" ? "available" : plan.action === "need-gesture" ? "downloadable" : "unavailable" };
+}
+const fmtAvail = (r) => !r ? "（沒有開著的網頁可查）" : !r.api ? `沒有 Translator API${r.error ? "（" + r.error + "）" : ""}` : TARGETS.map((t) => `${t}=${r.avail[t]}`).join("、");
+
 async function renderEngineStatus() {
   const box = $("engineStatus");
-  const [st, chrome$] = await Promise.all([
+  const [st, diag] = await Promise.all([
     chrome.runtime.sendMessage({ type: "ft-engine-status" }).catch((e) => ({ ok: false, error: e.message })),
-    chromeTranslatorState(),
+    builtinDiag(),
   ]);
+  const chrome$ = diag.state;
   if (!st?.ok) { box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應"); return; }
   const chromeOk = chrome$ === "available"; // 需下載的模型要先在這裡按按鈕下載（使用者手勢），網頁上才能用
   const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
@@ -41,7 +57,12 @@ async function renderEngineStatus() {
   box.innerHTML = [
     line(st.appUp && !!model, !model ? "本地模型：不使用" : `本地 App：${st.appUp ? "連線中" : "未連線"}（${model.label}）`),
     line(st.hasKey, `OpenAI API Key：${st.hasKey ? "已設定" : "未設定"}`),
-    line(chromeOk, `Chrome 內建翻譯：${{ available: "可用", downloadable: "需下載（按「進階 → 下載 Chrome 內建翻譯模型」）", downloading: "下載中", unsupported: "此 Chrome 不支援" }[chrome$] || "不支援英→中"}`),
+    line(chromeOk, `Chrome 內建翻譯：${{ available: "可用", downloadable: "需下載（第一次點擊網頁時自動下載，或按「進階 → 下載 Chrome 內建翻譯模型」）", unsupported: "此 Chrome 沒有 Translator API", unknown: "無法判斷：請開一個一般網頁後按「重新檢查」" }[chrome$] || "目前回報不可用（見下方診斷）"}`),
+    `<details style="margin:2px 0 0 22px"><summary>Chrome 內建翻譯診斷（英→中，原始 availability）</summary>
+      <div>網頁（${esc(diag.web?.url || "—")}，翻譯實際在這裡執行）：${esc(fmtAvail(diag.web))}</div>
+      <div>擴充頁面（僅供參考，不代表網頁裡能否使用）：${esc(fmtAvail(diag.ext))}</div>
+      ${chromeOk ? "" : `<div>無法使用時：在網址列開 <code>chrome://on-device-translation-internals</code> 安裝 en - zh-Hant（日／韓文還需要 en - ja、en - ko，Chrome 經英文轉譯）；需要 Chrome 138 以上的桌面版；公司管理的 Chrome 可能被政策（TranslatorAPIAllowed）停用。</div>`}
+    </details>`,
     `<div style="margin-top:4px"><b>目前的翻譯順序：</b>${order.length ? order.map((e) => esc(FTEngine.longLabel(e))).join(" → ") : "（沒有可用的引擎）"}</div>`,
   ].join("");
   const b = $("noKey");
@@ -101,19 +122,17 @@ $("test").onclick = () => {
 };
 $("dl").onclick = async () => {
   const t = $("tmsg");
-  if (!("Translator" in self)) { t.textContent = "此 Chrome 不支援內建翻譯（Translator API）。不影響使用：翻譯由本地模型或 OpenAI 負責，內建翻譯只是最後的備用。"; return; }
-  let opts = { sourceLanguage: "en", targetLanguage: "zh-Hant" };
+  if (!("Translator" in self)) { t.textContent = "此頁面沒有 Translator API；翻譯在網頁裡執行，請看上方診斷。"; return; }
+  const avail = await FTEngine.builtinAvailability("en");
+  const plan = FTEngine.builtinPlan(avail, true);
+  if (!plan.target) { t.textContent = `擴充頁面回報不可用（${TARGETS.map((x) => `${x}=${avail[x]}`).join("、")}）；請看上方診斷。`; return; }
   try {
-    let a = await Translator.availability(opts);
-    if (a === "unavailable") { opts = { ...opts, targetLanguage: "zh" }; a = await Translator.availability(opts); } // 只支援簡體：譯文會再轉成繁體
-    if (a === "unavailable") { t.textContent = "Chrome 內建翻譯不支援 英→中。不影響使用：翻譯由本地模型或 OpenAI 負責，內建翻譯只是最後的備用。"; return; }
-    t.textContent = a === "available" ? "已就緒 ✓" : "下載中…";
-    const tr = await Translator.create({ ...opts, monitor(m) { m.addEventListener("downloadprogress", (e) => (t.textContent = `下載中 ${Math.round(e.loaded * 100)}%`)); } });
-    t.textContent = "已就緒 ✓ 測試：" + (await tr.translate("Hello, how are you?"));
+    t.textContent = plan.action === "use" ? "已就緒 ✓" : "下載中…";
+    const tr = await Translator.create({ sourceLanguage: "en", targetLanguage: plan.target, monitor(m) { m.addEventListener("downloadprogress", (e) => (t.textContent = `下載中 ${Math.round(e.loaded * 100)}%`)); } });
+    t.textContent = `已就緒 ✓（${plan.target}）測試：` + (await tr.translate("Hello, how are you?"));
     renderEngineStatus();
-  } catch (e) { t.textContent = "失敗：" + e.message; }
+  } catch (e) { t.textContent = `失敗：${e.name}: ${e.message}`; }
 };
-
 // ---------- 麥克風授權（擴充頁面才能彈出授權視窗） ----------
 $("mic").onclick = async () => {
   try {

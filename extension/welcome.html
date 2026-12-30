@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>歡迎使用 FastTranslate</title>
+<style>
+body{font:15px/1.6 -apple-system,"PingFang TC",sans-serif;max-width:600px;margin:40px auto;padding:0 16px;color:#1f2328}
+h1{font-size:22px} .hint{color:#666;font-size:13px}
+button{padding:10px 22px;font-size:15px;border-radius:8px;border:0;background:#0969da;color:#fff;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+#list div{margin:4px 0} #status{background:#f6f8fa;border-radius:8px;padding:10px 14px;margin-top:20px;font-size:13px}
+</style></head><body>
+<h1>歡迎使用 FastTranslate</h1>
+<p>選取英文 → 點小圓點（或按 <b>Alt+T</b>）即可翻譯；右鍵 →「中英對照此網頁」可整頁雙語對照。</p>
+<p>翻譯依序使用：<b>本地模型</b>（課堂逐字稿 App）→ <b>OpenAI</b>（有 API Key 時）→ <b>Chrome 內建翻譯</b>。按下面的按鈕先準備好 Chrome 內建翻譯（英／日／韓 → 中文，約數十 MB，只需一次），沒有 App 也沒有 Key 時也能直接翻譯。</p>
+<button id="go">開始使用</button>
+<div id="list"></div>
+<div id="status">檢查中…</div>
+<p class="hint">之後可在設定頁（點擴充功能圖示）修改；遇到其他語言時，第一次點擊網頁會自動下載該語言的模型。</p>
+<script src="lib/engine.js"></script>
+<script src="welcome.js"></script>
+</body></html>

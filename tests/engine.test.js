@@ -56,3 +56,18 @@ test("settings migration: trEngine → localModel; removed provider settings are
 test("settings migration: already-migrated settings are left alone (idempotent)", () => {
   assert.deepStrictEqual(migrate({ localModel: "off", openaiKey: "sk", ttsEngine: "system" }), { set: {}, remove: [] });
 });
+
+test("Chrome built-in plan: ready target first (zh-Hant > zh-TW > zh > zh-Hans), downloads only with a user gesture", () => {
+  const { builtinPlan, isSimplifiedTarget } = globalThis.FTEngine;
+  const p = (avail, g) => { const r = builtinPlan(avail, g); return `${r.target}:${r.action}`; };
+  assert.strictEqual(p({ "zh-Hant": "available", zh: "available" }, false), "zh-Hant:use");
+  assert.strictEqual(p({ "zh-Hant": "unavailable", "zh-TW": "available" }, false), "zh-TW:use");
+  assert.strictEqual(p({ "zh-Hant": "unavailable", zh: "available" }, false), "zh:use");
+  assert.strictEqual(p({ "zh-Hant": "downloadable", zh: "available" }, false), "zh:use"); // ready beats download
+  assert.strictEqual(p({ "zh-Hant": "downloadable", zh: "unavailable" }, false), "zh-Hant:need-gesture");
+  assert.strictEqual(p({ "zh-Hant": "downloadable" }, true), "zh-Hant:download");
+  assert.strictEqual(p({ "zh-Hant": "downloading" }, false), "zh-Hant:need-gesture");
+  assert.strictEqual(p({ "zh-Hans": "downloadable" }, true), "zh-Hans:download");
+  assert.strictEqual(p({ "zh-Hant": "unavailable", zh: "unavailable", "zh-TW": "unavailable", "zh-Hans": "unavailable" }, true), "null:none");
+  assert.deepStrictEqual(["zh-Hant", "zh-TW", "zh", "zh-Hans"].map(isSimplifiedTarget), [false, false, true, true]);
+});

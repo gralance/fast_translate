@@ -81,7 +81,7 @@ async function translateCard(text, lang, s, signal) {
 
 // ---------- 双语对照：批次翻译（输入字串阵列，输出同长度阵列） ----------
 let biCache;
-const resetTranslateCache = () => biCache?.clear?.();
+const resetTranslateCache = () => biCache?.map.clear();
 function biSystemPrompt(context, langs = []) {
   const other = [...new Set(langs.filter((l) => l && l !== "en"))];
   const src = other.length ? `来源语言：${[...new Set(langs)].map((l) => FTLang.langName(l) || l).join("、").replace("auto", "自动侦测")}（可能混合多种语言，请自动侦测每一条）。` : "";

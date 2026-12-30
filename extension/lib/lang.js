@@ -62,10 +62,18 @@
     detectorP = (async () => {
       if (typeof g.LanguageDetector === "undefined") return null;
       const a = await g.LanguageDetector.availability();
-      if (a !== "available") return null; // 不在这里触发下载
+      if (a !== "available") return null; // 需要下载：等使用者手势时由 prepareDetector() 触发
       return Promise.race([g.LanguageDetector.create(), new Promise((r) => setTimeout(() => r(null), 2000))]);
     })().catch((e) => { console.warn("[ft:lang] LanguageDetector unavailable", e); return null; });
     return detectorP;
+  }
+
+  // 在使用者手势中呼叫：侦测模型需要下载就开始下载（完成后 detect() 就会用它）
+  async function prepareDetector() {
+    if (typeof g.LanguageDetector === "undefined" || !g.navigator?.userActivation?.isActive) return;
+    const a = await g.LanguageDetector.availability().catch(() => "unavailable");
+    if (a !== "downloadable" && a !== "downloading") return;
+    detectorP = g.LanguageDetector.create().catch((e) => { console.warn("[ft:lang] LanguageDetector download failed", e); detectorP = null; return null; });
   }
 
   // 非同步侦测：回传语言代码（BCP-47 主标签，zh-Hant 之类也视为 zh）
@@ -85,5 +93,5 @@
   const NAMES = { en: "English", ja: "Japanese", ko: "Korean", es: "Spanish", fr: "French", de: "German", pt: "Portuguese", it: "Italian", ru: "Russian", zh: "Chinese" };
   const langName = (l) => NAMES[l] || "";
 
-  g.FTLang = { guess, detect, isMostlyChinese, latinGuess, langName };
+  g.FTLang = { guess, detect, isMostlyChinese, latinGuess, langName, prepareDetector };
 })(typeof self !== "undefined" ? self : globalThis);
