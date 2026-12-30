@@ -58,5 +58,24 @@
     try { return JSON.parse(m[0]); } catch { return null; }
   }
 
-  g.FTUtil = { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject };
+  // 卡片的连音清单：同一对词＋同一规则只留一次；弱读每个词只留第一次，另外分组成一行
+  // items: [{span, rule, ...}] → { main: [{item, i}], weak: [{item, i}] }（i 是原本的索引，点读用）
+  function organizeLinking(items, { showWeak = true } = {}) {
+    const main = [], weak = [], seenPair = new Set(), seenWeak = new Set();
+    (items || []).forEach((item, i) => {
+      const span = String(item.span || "").toLowerCase().replace(/\s+/g, " ").trim();
+      if (!span) return;
+      if (/弱读|弱讀/.test(item.rule || "")) {
+        if (!showWeak || seenWeak.has(span)) return;
+        seenWeak.add(span); weak.push({ item, i });
+      } else {
+        const k = `${span}|${item.rule}`;
+        if (seenPair.has(k)) return;
+        seenPair.add(k); main.push({ item, i });
+      }
+    });
+    return { main, weak };
+  }
+
+  g.FTUtil = { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject, organizeLinking };
 })(typeof self !== "undefined" ? self : globalThis);

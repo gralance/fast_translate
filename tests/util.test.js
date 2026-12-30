@@ -63,3 +63,17 @@ test("FTBi.isEnglish", () => {
   assert.ok(!isEnglish("这是一段中文句子，没有英文"));
   assert.ok(!isEnglish("12 34"));
 });
+
+test("organizeLinking: dedupes pairs and weak forms, groups weak forms separately", () => {
+  const items = [
+    { span: "the", rule: "弱读" }, { span: "picked it", rule: "连读" }, { span: "of", rule: "弱读" },
+    { span: "The", rule: "弱读" }, { span: "picked  it", rule: "连读" }, { span: "picked it", rule: "闪音" }, { span: "to", rule: "弱读" },
+  ];
+  const { FTUtil } = globalThis;
+  const { main, weak } = FTUtil.organizeLinking(items);
+  assert.deepEqual(main.map((x) => `${x.item.span}|${x.item.rule}`), ["picked it|连读", "picked it|闪音"]);
+  assert.deepEqual(weak.map((x) => x.item.span), ["the", "of", "to"]);
+  assert.deepEqual(weak.map((x) => x.i), [0, 2, 6]); // original indices kept for playback
+  assert.equal(FTUtil.organizeLinking(items, { showWeak: false }).weak.length, 0);
+  assert.deepEqual(FTUtil.organizeLinking(undefined), { main: [], weak: [] });
+});

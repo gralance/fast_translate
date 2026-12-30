@@ -40,7 +40,7 @@
 
   const CSS = `
   :host{all:initial}
-  .card{position:fixed;z-index:2147483647;width:460px;max-height:72vh;overflow:auto;background:#fff;color:#1f2328;
+  .card{position:fixed;z-index:2147483647;box-sizing:border-box;width:460px;max-height:72vh;overflow:auto;background:#fff;color:#1f2328;
     font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC","Segoe UI",sans-serif;border-radius:12px;
     box-shadow:0 12px 40px rgba(0,0,0,.22),0 0 0 1px rgba(0,0,0,.06);padding:12px 14px}
   @media (prefers-color-scheme:dark){.card{background:#1e1f22;color:#e6e6e6}.sec{border-color:#333!important}.muted{color:#9aa!important}
@@ -56,7 +56,7 @@
   .tr{font-size:15px}
   .ipa{font-family:"Lucida Sans Unicode","Charis SIL","Doulos SIL",serif}
   .src u{text-decoration:underline 2px #0969da;text-underline-offset:3px;cursor:pointer}
-  .lk{margin:3px 0;cursor:pointer} .lk:hover{background:rgba(9,105,218,.08);border-radius:4px}
+  .lk{margin:3px 0;cursor:pointer} .wk{cursor:pointer} .weak{margin:3px 0} .lk:hover{background:rgba(9,105,218,.08);border-radius:4px}
   .tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;background:#ddf4ff;color:#0550ae;margin-right:4px}
   .tag.local{background:#eee;color:#666}
   .w{margin:6px 0} .w b{font-size:15px} .spk{cursor:pointer;margin-left:4px}
@@ -196,14 +196,26 @@
   const placeholder = (label) => `<div class="ph"><span class="spin"></span> ${label}…</div>`;
   const isLoading = (c, name) => c.sec[name] === "loading";
 
+  // 连音清单：去重；最多先显示 LINK_SHOWN 条（其余收在「显示全部」）；弱读集中成一行，超过 WEAK_SHOWN 个就收合
+  const LINK_SHOWN = 6, WEAK_SHOWN = 4;
+  function linkingItemsHtml(c) {
+    const { main, weak } = FTUtil.organizeLinking(c.linking, { showWeak: c.showWeak });
+    const row = ({ item: l, i }, n) => `<div class="lk" data-i="${i}">${NUM[n] || n + 1}
+            <b>${esc(l.span)}</b> → <span class="ipa">/${esc(l.ipa)}/</span> <span class="tag">${esc(l.rule)}</span>
+            <span class="muted">${esc(l.note)}</span> <span class="spk">🔊</span></div>`;
+    const shown = main.slice(0, LINK_SHOWN).map(row).join("");
+    const rest = main.length > LINK_SHOWN ? `<details class="senses more"><summary>显示全部（${main.length}）</summary>${main.slice(LINK_SHOWN).map((x, k) => row(x, k + LINK_SHOWN)).join("")}</details>` : "";
+    const w = weak.map(({ item: l, i }) => `<span class="wk" data-i="${i}">${esc(l.span.toLowerCase())} <span class="ipa">/${esc(l.ipa)}/</span></span>`);
+    const weakLine = !w.length ? "" : w.length <= WEAK_SHOWN ? `<div class="weak muted">弱读：${w.join(" · ")}</div>`
+      : `<details class="senses weak"><summary>弱读：${w.slice(0, WEAK_SHOWN).join(" · ")} …（${w.length}）</summary>${w.slice(WEAK_SHOWN).join(" · ")}</details>`;
+    return shown + rest + weakLine;
+  }
+
   function linkingSectionHtml(c) {
     const tag = c.sec.link !== "done" || !c.linking.length ? "" : c.linking.some((l) => l.ai) ? '<span class="tag">规则＋AI</span>' : '<span class="tag local">本地规则</span>';
     const ipa = isLoading(c, "ipa") ? placeholder("音标")
-      : c.ipa ? `<div class="ipa muted" style="margin-top:4px">标准：/${esc(c.ipa.standard)}/</div><div class="ipa">连读：/${esc(c.ipa.linked)}/</div>` : "";
-    const items = isLoading(c, "link") ? placeholder("连音分析")
-      : c.linking.map((l, i) => `<div class="lk" data-i="${i}">${NUM[i] || i + 1}
-            <b>${esc(l.span)}</b> → <span class="ipa">/${esc(l.ipa)}/</span> <span class="tag">${esc(l.rule)}</span>
-            <span class="muted">${esc(l.note)}</span> <span class="spk">🔊</span></div>`).join("");
+      : c.ipa ? `<div class="ipa linked" style="margin-top:4px">连读：/${esc(c.ipa.linked)}/</div>` : ""; // 整段只显示连读音标（标准音标太多资讯）
+    const items = isLoading(c, "link") ? placeholder("连音分析") : linkingItemsHtml(c);
     return `<div class="sec"><div class="h">原文 · 连音 ${tag}</div>
         <div class="src">${sourceHtml(c)}</div>${ipa}${items}</div>`;
   }
@@ -291,7 +303,7 @@
     on(".myrec", () => port?.postMessage({ type: "rec-play" }));
     on(".ref", () => speak(c.text));
     on(".rate", (el) => { c.rate = +el.dataset.r; render(); speak(c.text); });
-    on(".lk", (el) => speak(c.linking[+el.dataset.i].span));
+    on(".lk, .wk", (el, e) => { e.preventDefault(); speak(c.linking[+el.dataset.i].span); });
     on(".src .wd", (el, e) => { e.stopPropagation(); speak(el.textContent, 0.85); });
     on(".src u", (el) => speak(el.textContent));
     on("[data-w]", (el) => { const w = c.words[+el.dataset.w]; speak(w.lemma || w.word, 0.85); });
@@ -304,17 +316,37 @@
     card.innerHTML = cardHtml(c);
     wrapWordsForPlayback(card.querySelector(".src"));
     bindCardEvents(card, c);
+    placeCard();
   }
 
+  // 卡片位置：优先放在选取下方，放不下就放上方，再不行就贴齐视窗顶端并限制高度（内部卷动）；
+  // 永远完整留在视窗内（上下左右各留 8px）。区块陆续到达卡片变高、视窗大小改变时重新计算
+  const MARGIN = 8, GAP = 8;
+  let anchor = null;
+  function placeCard() {
+    const card = root?.querySelector(".card");
+    if (!card || card.hidden || !anchor) return;
+    const vw = innerWidth, vh = innerHeight;
+    card.style.maxHeight = vh - 2 * MARGIN + "px";
+    card.style.bottom = "";
+    const w = card.offsetWidth, h = card.offsetHeight;
+    card.style.left = Math.max(MARGIN, Math.min(anchor.left, vw - w - MARGIN)) + "px";
+    const below = anchor.bottom + GAP, above = anchor.top - GAP - h;
+    let top;
+    if (below + h <= vh - MARGIN) top = below;
+    else if (above >= MARGIN) top = above;
+    else top = Math.max(MARGIN, Math.min(below, vh - MARGIN - h)); // 两边都放不下：尽量靠近选取，但不超出视窗
+    card.style.top = top + "px";
+  }
   function position(rect) {
     const card = root.querySelector(".card");
     card.hidden = false;
-    const W = 460, vw = innerWidth, vh = innerHeight;
-    const left = Math.min(Math.max(8, rect.left), vw - W - 8);
-    if (rect.bottom + 8 > vh * 0.55 && rect.top > vh * 0.45) { card.style.top = ""; card.style.bottom = vh - rect.top + 8 + "px"; }
-    else { card.style.bottom = ""; card.style.top = rect.bottom + 8 + "px"; }
-    card.style.left = left + "px";
+    anchor = { left: rect.left, top: rect.top, bottom: rect.bottom };
+    if (!card.__ftResize) { card.__ftResize = new ResizeObserver(placeCard); card.__ftResize.observe(card); }
+    placeCard();
   }
+  addEventListener("resize", placeCard, CAP);
+  addEventListener("scroll", placeCard, CAP);
 
   const SECTIONS = ["tr", "ipa", "link", "vocab"];
   const SECTION_TIMEOUT_MS = 15000;
@@ -340,7 +372,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -438,7 +470,10 @@
     const me = (current = newCardState(text));
     me.traceId = FTTrace.newId();
     step(me, "trigger", { via, text: FTTrace.clip(text) });
-    chrome.storage.local.get("debugMode").then((r) => { if (current === me && r.debugMode) { me.debug = true; render(); } }).catch(() => {});
+    chrome.storage.local.get({ debugMode: false, showWeak: true }).then((r) => {
+      if (current !== me) return;
+      me.debug = !!r.debugMode; me.showWeak = r.showWeak !== false; render();
+    }).catch(() => {});
     position(rect);
     render();
     if (!connectPort(me, t0)) return;
