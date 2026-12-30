@@ -155,6 +155,7 @@
     return ans >= 0 && t < a[ans].end ? ans : -1;
   }
 
+  // 每 120 ms：换影片就重置；字幕开着时更新位置、大小与目前句子
   function tick() {
     const p = player(), v = video();
     if (st.vid && st.vid !== vidNow()) reset(vidNow());
@@ -163,11 +164,20 @@
     if (!active) { if (box) box.hidden = true; return; }
     const b = ensureBox(p);
     b.hidden = false;
+    layoutBox(b, p);
+    paintSentence(b, find(v.currentTime * 1000));
+  }
+
+  // 控制列出现时往上移；字体随播放器高度（14–34 px）再加上使用者微调，最小 8 px
+  function layoutBox(b, p) {
     const h = p.clientHeight;
     const controls = !p.classList.contains("ytp-autohide");
     b.style.bottom = (controls ? Math.max(60, h * 0.1) : h * 0.05) + "px";
     b.style.fontSize = Math.max(8, Math.max(14, Math.min(34, h * 0.042)) + fontAdj) + "px";
-    const i = find(v.currentTime * 1000);
+  }
+
+  // 显示第 i 句（-1＝没有）：内容没变就不动 DOM
+  function paintSentence(b, i) {
     const key = i + "|" + (i >= 0 ? st.zh[i] : "") + "|" + errMsg;
     if (key === st.last) return;
     st.last = key;

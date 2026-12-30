@@ -158,11 +158,17 @@ function playEntry(entry) {
 
 // ---------------- 跟读录音 ----------------
 let rec = null;
+let recStarting = null; // 启动中（等麦克风）的 promise：重复的 rec-start 共用，不会开出第二个麦克风串流
 let lastRec = null, lastRate = 16000; // Float32Array + 实际采样率
 const REC_RATE = 16000;
 
-async function startRec() {
-  if (rec) return;
+function startRec() {
+  if (rec) return Promise.resolve();
+  recStarting ??= openRecorder().finally(() => { recStarting = null; });
+  return recStarting;
+}
+
+async function openRecorder() {
   stopAll();
   const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
   // 只使用 MacBook 内建麦克风（使用者要求）：不用蓝牙耳机、不用 Teams/Zoom 等虚拟装置

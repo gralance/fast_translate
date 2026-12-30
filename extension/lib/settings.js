@@ -16,7 +16,7 @@
     openaiVoice: "marin",
     vocabThreshold: "8000",
     evalModel: "gpt-audio-1.5",
-    biEngine: "local",
+    biEngine: "local",           // 双语对照：local（Chrome 内建）| llm（大模型）
     ytFontAdj: "-8",             // YouTube 双语字幕大小微调（px，相对自动大小；负数＝变小）
     // 划词卡片各区块的引擎（标准音标、生词音标一律用本地词典 CMUdict）
     trEngine: "llm",             // 翻译：llm（上面的 provider，扩展可独立使用）| local-1.8b | local-7b（选用：需另外开着课堂逐字稿 App；没开时自动改用 llm）
@@ -26,6 +26,6 @@
     linkOpen: true,              // 卡片的连音区块预设展开（同上）
     showWeak: true,              // 卡片显示常见弱读（去重、精简成一行）
     debugMode: false,            // 除错模式：卡片显示追踪时间线
-    prefetchEnrich: true,        // 小圆点出现时就在背景开始分析           // 双语对照：local（Chrome 内建）| llm（大模型）
+    prefetchEnrich: true,        // 小圆点出现时就在背景开始分析
   });
 })(typeof self !== "undefined" ? self : globalThis);

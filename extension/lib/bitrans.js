@@ -12,6 +12,9 @@
     });
     return enginePromise;
   }
+  // 设定页改了双语引擎：下一批就生效（不必重新整理网页）
+  try { chrome.storage.onChanged.addListener((c) => { if (c.biEngine) enginePromise = null; }); }
+  catch (e) { console.warn("[ft:bitrans] cannot watch settings", e); }
 
   // Chrome 内建 Translator：每个来源语言一个实例（缓存）；不支援的语言对回传 null
   const translators = new Map();

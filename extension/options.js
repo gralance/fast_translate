@@ -137,7 +137,7 @@ function showLast() {
 showLast();
 $("bkNow").onclick = async () => {
   bkMsg("備份中…");
-  const r = await chrome.runtime.sendMessage({ type: "backup-now" });
+  const r = await chrome.runtime.sendMessage({ type: "backup-now" }).catch((e) => ({ ok: false, error: e.message }));
   r?.ok ? showLast() : bkMsg("備份失敗：" + (r?.error || "未知錯誤"));
 };
 $("bkRestore").onclick = () => $("bkFile").click();
