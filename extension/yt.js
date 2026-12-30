@@ -5,8 +5,8 @@
   window.__ftYt = true;
 
   let enabled = true;
-  let fontAdj = -2;
-  chrome.storage.local.get({ ytBi: true, ytFontAdj: "-2" }, (s) => { enabled = s.ytBi; fontAdj = +s.ytFontAdj || 0; paintBtn(); });
+  let fontAdj = -8;
+  chrome.storage.local.get({ ytBi: true, ytFontAdj: "-8" }, (s) => { enabled = s.ytBi; fontAdj = +s.ytFontAdj || 0; paintBtn(); });
   chrome.storage.onChanged.addListener((c) => { if (c.ytFontAdj) fontAdj = +c.ytFontAdj.newValue || 0; });
 
   const st = { vid: null, key: null, sents: [], zh: [], lang: "" };
@@ -165,7 +165,7 @@
     const h = p.clientHeight;
     const controls = !p.classList.contains("ytp-autohide");
     b.style.bottom = (controls ? Math.max(60, h * 0.1) : h * 0.05) + "px";
-    b.style.fontSize = Math.max(10, Math.max(14, Math.min(34, h * 0.042)) + fontAdj) + "px";
+    b.style.fontSize = Math.max(8, Math.max(14, Math.min(34, h * 0.042)) + fontAdj) + "px";
     const i = find(v.currentTime * 1000);
     const key = i + "|" + (i >= 0 ? st.zh[i] : "") + "|" + errMsg;
     if (key === st.last) return;
