@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint + unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Segmentation eval (offline, < 1 s)
+        run: npm run eval:segment
+
+  smoke:
+    name: Headless extension smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+      - run: npm ci
+      # Branded Chrome no longer loads unpacked extensions from the command line; Chrome for Testing does.
+      - name: Install Chrome for Testing
+        id: chrome
+        run: |
+          out=$(npx -y @puppeteer/browsers install chrome@stable --install-deps --path "$RUNNER_TEMP/chrome" | tail -1)
+          echo "path=${out#* }" >> "$GITHUB_OUTPUT"
+      - name: Smoke test (stubbed translator, no API keys)
+        run: npm run e2e
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.path }}

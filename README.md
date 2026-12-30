@@ -1,5 +1,7 @@
 # FastTranslate
 
+[![CI](https://github.com/gralance/fast_translate/actions/workflows/ci.yml/badge.svg)](https://github.com/gralance/fast_translate/actions/workflows/ci.yml)
+
 **Select English on any page → Traditional Chinese translation, linked-speech IPA, key vocabulary and natural North-American read-aloud — in about one second.**
 Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF reader and shadowing (pronunciation) scoring.
 
@@ -16,8 +18,9 @@ Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF read
 | **Read aloud** | Natural voices (OpenAI / Google / system), pause & resume, single-word playback. |
 | **Shadowing** | Record yourself, get a pronunciation score. |
 | **Whole-page bilingual** | Right-click → 「中英對照此網頁」. Chinese appears under each paragraph; the original stays untouched. Only what is on screen is translated, so long pages never flood requests. |
-| **YouTube** | Bilingual subtitles with adjustable size. |
+| **YouTube** | Bilingual subtitles with adjustable size, for any caption language. Japanese, Korean, Chinese and Thai captions (including auto-generated ones without punctuation) are regrouped into whole sentences before translation; see [`bench/SEGMENT_EVAL.md`](bench/SEGMENT_EVAL.md). |
 | **PDF** | Bilingual PDF reader. |
+| **Taiwan phrasing** | All Chinese output (card, whole page, YouTube, PDF) goes through OpenCC s2twp: 软件→軟體, 视频→影片, 信息→資訊. On by default; can be turned off in Settings → 基本. |
 | **Standalone** | Works with just an OpenAI or Anthropic key. Local models are optional. |
 
 ## Install
@@ -37,7 +40,7 @@ flowchart LR
   subgraph Page["Web page (content scripts)"]
     CS["content.js<br/>selection dot + card<br/>(closed shadow DOM)"]
     PG["page.js + biqueue.js<br/>whole-page bilingual"]
-    YT["yt.js<br/>YouTube subtitles"]
+    YT["yt.js + segment.js<br/>YouTube subtitles<br/>(caption → sentences)"]
   end
 
   subgraph SW["Service worker (background.js)"]
@@ -47,6 +50,7 @@ flowchart LR
     Q["limiter.js<br/>max 10 LLM calls in flight"]
     C["Cache<br/>LRU + IndexedDB"]
     T["trace.js<br/>step tracing"]
+    ZH["zhtw.js + OpenCC<br/>s2twp, single exit<br/>for all Chinese output"]
   end
 
   OFF["offscreen.html<br/>audio playback / recording"]
@@ -65,6 +69,8 @@ flowchart LR
   EN --> PH
   EN --> RL
   EN --> C
+  EN --> ZH
+  Q --> ZH
   EN --> Q
   Q --> OA
   Q --> AN
@@ -142,6 +148,10 @@ Measured numbers and method: [`bench/RESULTS.md`](bench/RESULTS.md).
   | `npm test` | ESLint (`no-undef`) + unit tests | < 1 s |
   | `npm run e2e` | Headless smoke test | ≈ 2 s |
   | `npm run e2e:full` | Full headless suite (upgrade path, every voice, failure modes) | ≈ 50 s |
+  | `npm run eval:segment` | Caption segmentation eval (ja/ko, offline) | < 1 s |
+  | `npm run eval:translate` | ja/ko translation check with the local model (needs `../lecture-transcriber`) | ≈ 35 s |
+
+  CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs lint, unit tests, the segmentation eval and the headless smoke test on Chrome for Testing.
 
 ## Local model choice
 
@@ -161,8 +171,10 @@ Each candidate will be benchmarked for speed and quality before it is offered. M
 ```bash
 npm install
 npm test          # lint + unit tests
-npm run e2e       # headless smoke test (needs Chrome for Testing)
+npm run e2e       # headless smoke test (local Chrome; set CHROME_PATH for Chrome for Testing)
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for code style and commit conventions.
 
 Code layout:
 
@@ -177,6 +189,8 @@ Code layout:
 | `extension/content.js` | Selection dot + card UI (closed shadow DOM) |
 | `extension/offscreen.js` | Audio playback, Realtime PCM streaming, microphone recording |
 | `extension/lib/` | Pure / shared helpers: `enrich`, `phon`, `lang`, `limiter`, `biqueue`, `bitrans`, `store`, `trace`, `settings`, `backup`, `util` |
+| `extension/lib/segment.js` | Pure `segmentCaptions(events, lang)`: YouTube caption events → sentences (pauses, `Intl.Segmenter`, Korean endings, length caps) |
+| `extension/lib/zhtw.js` + `lib/vendor/opencc-cn2t.js` | `FTZh.toTaiwan()`: OpenCC s2twp, loaded only in the service worker; content scripts convert through a `zh-tw` message |
 | `extension/page.js`, `yt.js`, `pdfview.js` | Whole-page bilingual, YouTube subtitles, PDF viewer |
 
 The `bg/*.js` files share one global scope (`importScripts`); each declares what it provides in a `/* exported … */` comment, which ESLint reads so `no-undef` still catches typos. Startup side effects live only in `background.js`, after every module has loaded.
@@ -202,7 +216,7 @@ Full policy: [PRIVACY.md](PRIVACY.md).
 ## License
 
 [MIT](LICENSE) © 2026 Lance (gralance).
-Bundled data: CMU Pronouncing Dictionary (BSD-style) and ECDICT (MIT); see [`extension/data/THIRD_PARTY_LICENSES.txt`](extension/data/THIRD_PARTY_LICENSES.txt).
+Bundled data and code: CMU Pronouncing Dictionary (BSD-style), ECDICT (MIT), opencc-js (MIT; dictionaries Apache-2.0); see [`extension/data/THIRD_PARTY_LICENSES.txt`](extension/data/THIRD_PARTY_LICENSES.txt).
 
 ---
 

@@ -58,7 +58,8 @@ export async function launch(userDataDir) {
   return puppeteer.launch({
     // new headless (supports extensions) so test runs never pop up windows; E2E_HEADFUL=1 only for manual debugging
     executablePath: CHROME, headless: !process.env.E2E_HEADFUL, pipe: true, enableExtensions: true, userDataDir,
-    args: ["--no-first-run", "--no-default-browser-check", "--window-size=1100,850"],
+    // CI (GitHub's Ubuntu 24.04 runners) blocks the user namespaces Chrome's sandbox needs
+    args: ["--no-first-run", "--no-default-browser-check", "--window-size=1100,850", ...(process.env.CI ? ["--no-sandbox"] : [])],
     defaultViewport: { width: 1100, height: 760 },
   });
 }
