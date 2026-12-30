@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FastTranslate 划词翻译·连音",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "description": "选取英文 → 繁中翻译、连音朗读与跟读评分；整页双语对照、YouTube 双语字幕、PDF 双语对照",
   "permissions": [
     "offscreen",

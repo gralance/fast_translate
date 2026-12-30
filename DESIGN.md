@@ -1,6 +1,8 @@
 # FastTranslate — Chrome 划词翻译与连音发音学习扩展 · 设计文件 v0.2
 
 > 日期：2026-12-24 ・ 状态：初稿第二版（已纳入使用者决定）
+>
+> **历史文件。** 0.9.0 起已移除 Claude / Anthropic 与 Google Cloud TTS：翻译统一走引擎链「本地模型（课堂逐字稿 App）→ OpenAI → Chrome 内建」，朗读为 OpenAI 或系统语音。现况见 README。
 
 ## 0. 已确定的决定
 

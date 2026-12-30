@@ -15,13 +15,14 @@ Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF read
 | | |
 |---|---|
 | **Selection card** | Select text → a dot appears → click it (or `Alt+T`). Shows zh-Hant translation, linked-speech IPA (連讀), weak forms, and collapsible vocabulary with context-aware senses. |
-| **Read aloud** | Natural voices (OpenAI / Google / system), pause & resume, single-word playback. |
+| **Read aloud** | Natural voices (OpenAI or the system voice), pause & resume, single-word playback. |
 | **Shadowing** | Record yourself, get a pronunciation score. |
 | **Whole-page bilingual** | Right-click → 「中英對照此網頁」. Chinese appears under each paragraph; the original stays untouched. Only what is on screen is translated, so long pages never flood requests. |
 | **YouTube** | Bilingual subtitles with adjustable size, for any caption language. Japanese, Korean, Chinese and Thai captions (including auto-generated ones without punctuation) are regrouped into whole sentences before translation; see [`bench/SEGMENT_EVAL.md`](bench/SEGMENT_EVAL.md). |
 | **PDF** | Bilingual PDF reader. |
 | **Taiwan phrasing** | All Chinese output (card, whole page, YouTube, PDF) goes through OpenCC s2twp: 软件→軟體, 视频→影片, 信息→資訊. On by default; can be turned off in Settings → 基本. |
-| **Standalone** | Works with just an OpenAI or Anthropic key. Local models are optional. |
+| **One translation engine chain** | Every surface (card, whole page, YouTube, PDF) uses the same order: **local model** (HY-MT 1.8B / Hunyuan-MT 7B via the lecture-transcriber app, if it is running) → **OpenAI** (if a key is set) → **Chrome built-in Translator** (last resort). The card shows which engine produced the translation; whole-page mode shows a short toast. |
+| **Standalone** | Needs nothing else: without the app or a key it still translates with Chrome's built-in Translator. |
 
 ## Install
 
@@ -29,7 +30,7 @@ Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF read
 1. Download or clone this repo.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the `extension/` folder.
-4. Click the extension icon to open Settings, then paste your OpenAI (or Anthropic) API key.
+4. Click the extension icon to open Settings. Optionally paste an OpenAI API key and/or start the lecture-transcriber app for the local model; Settings → 基本 shows the live engine status and order.
 
 A Chrome Web Store listing is planned.
 
@@ -45,6 +46,7 @@ flowchart LR
 
   subgraph SW["Service worker (background.js)"]
     EN["bg/enrich.js<br/>4 parallel sections"]
+    TR["bg/translate.js<br/>engine chain:<br/>local → OpenAI<br/>(app reachability cached)"]
     PH["phon.js<br/>CMUdict + ECDICT<br/>(local, ~0 ms)"]
     RL["Linking rules<br/>(local, ~0 ms)"]
     Q["limiter.js<br/>max 10 LLM calls in flight"]
@@ -57,15 +59,16 @@ flowchart LR
 
   subgraph Cloud["Your own API key"]
     OA["OpenAI"]
-    AN["Anthropic"]
-    GG["Google TTS"]
   end
-  LM["Optional local model<br/>HY-MT1.5-1.8B on 127.0.0.1"]
-  CT["Chrome built-in<br/>Translator"]
+  LM["Local model (1st choice)<br/>HY-MT 1.8B / Hunyuan-MT 7B<br/>lecture-transcriber on 127.0.0.1"]
+  CT["Chrome built-in Translator<br/>(last resort, runs in the page)"]
 
   CS <-- "port: one message<br/>per finished section" --> EN
-  PG --> Q
-  YT --> Q
+  PG --> TR
+  YT --> TR
+  EN --> TR
+  TR --> LM
+  TR --> Q
   EN --> PH
   EN --> RL
   EN --> C
@@ -73,12 +76,10 @@ flowchart LR
   Q --> ZH
   EN --> Q
   Q --> OA
-  Q --> AN
-  EN -. "if enabled,<br/>falls back to LLM" .-> LM
-  PG --> CT
+  CS -. "neither local nor OpenAI" .-> CT
+  PG -. "neither local nor OpenAI" .-> CT
   SW --> OFF
   OFF --> OA
-  OFF --> GG
 ```
 
 ### The card's four sections
@@ -89,7 +90,7 @@ Each section starts at the same time and is shown **as soon as it is ready**. No
 |---|---|---|
 | Linked IPA | Local CMUdict + linking rules; the LLM only fills gaps | ~0 ms, refined later |
 | Vocabulary | Local ECDICT gives candidate senses; the LLM only picks a **sense number** using the sentence as context | ~0 ms + a few output tokens |
-| Translation | LLM, or the optional local model (sentences translated in parallel) | ≈ 0.2–1 s |
+| Translation | Engine chain: local model → OpenAI → Chrome built-in (tagged on the card) | ≈ 0.2–1 s |
 | Linking explanations | Rules first, LLM adds what is missing | ≈ 0.5–1 s |
 
 ## How it gets to about one second
@@ -155,7 +156,7 @@ Measured numbers and method: [`bench/RESULTS.md`](bench/RESULTS.md).
 
 ## Local model choice
 
-The optional local model currently defaults to **HY-MT1.5-1.8B** (Tencent Hunyuan; Hunyuan-MT-7B is also available). Using it is optional: the extension works with only a cloud key or the Chrome built-in translator.
+The optional local model currently defaults to **HY-MT1.5-1.8B** (Tencent Hunyuan; Hunyuan-MT-7B is also available). It is the first engine in the chain when the app is running; otherwise the extension uses OpenAI (with a key) or the Chrome built-in translator.
 
 Users should be able to pick where their model comes from. Planned: a model picker with similarly small (about 0.5–4B parameters), non-Chinese-origin alternatives, so that it can run on a laptop. Candidates to evaluate:
 - Meta NLLB-200 distilled 600M (translation-specific)
@@ -182,13 +183,14 @@ Code layout:
 |---|---|
 | `extension/background.js` | Service worker entry: loads the modules below and wires events (messages, card ports, context menus, shortcuts, install/update self-heal, backup alarm, debug report) |
 | `extension/bg/core.js` | Shared by all bg modules: log prefix, `getSettings`, `withTimeout`, key checks |
-| `extension/bg/llm.js` | HTTP calls to OpenAI / Anthropic / the optional local model; bilingual batch translation |
+| `extension/bg/llm.js` | OpenAI HTTP calls (text / JSON) and the shared limit of 10 calls in flight |
+| `extension/bg/translate.js` | Translation engine chain for every surface (local model → OpenAI; the caller falls back to Chrome built-in), cached app reachability (300 ms probe), bilingual batches |
 | `extension/bg/enrich.js` | Selection card: per-section runners (tr / ipa / link / vocab), caching, prefetch jobs |
 | `extension/bg/audio.js` | TTS engines, OpenAI Realtime, offscreen document lifecycle, playback |
 | `extension/bg/shadowing.js` | Shadowing: recording via offscreen and pronunciation scoring |
 | `extension/content.js` | Selection dot + card UI (closed shadow DOM) |
 | `extension/offscreen.js` | Audio playback, Realtime PCM streaming, microphone recording |
-| `extension/lib/` | Pure / shared helpers: `enrich`, `phon`, `lang`, `limiter`, `biqueue`, `bitrans`, `store`, `trace`, `settings`, `backup`, `util` |
+| `extension/lib/` | Pure / shared helpers: `enrich`, `phon`, `lang`, `limiter`, `biqueue`, `bitrans`, `engine` (pure engine-chain decision), `store`, `trace`, `settings`, `backup`, `util` |
 | `extension/lib/segment.js` | Pure `segmentCaptions(events, lang)`: YouTube caption events → sentences (pauses, `Intl.Segmenter`, Korean endings, length caps) |
 | `extension/lib/zhtw.js` + `lib/vendor/opencc-cn2t.js` | `FTZh.toTaiwan()`: OpenCC s2twp, loaded only in the service worker; content scripts convert through a `zh-tw` message |
 | `extension/page.js`, `yt.js`, `pdfview.js` | Whole-page bilingual, YouTube subtitles, PDF viewer |
@@ -199,7 +201,7 @@ The `bg/*.js` files share one global scope (`importScripts`); each declares what
 
 - **No data collection.** No server, analytics, ads or telemetry. The developer never receives your text, keys or recordings.
 - **Your key stays in your browser.** It is stored in `chrome.storage.local`, never synced and never sent to the developer, and only shown masked.
-- **Direct requests only.** Text is sent only when you use a feature, directly from your browser to the provider *you* chose (OpenAI / Anthropic / Google), using *your* key. The provider's privacy policy applies.
+- **Direct requests only.** Text is sent only when you use a feature, directly from your browser to OpenAI, using *your* key, and only when the local model is not available (or for OpenAI-only features such as voices and scoring). The provider's privacy policy applies.
 - **Fully offline is possible.** The Chrome built-in translator and the optional local model keep text on your device.
 - **Open source.** Anyone can verify these claims in the code.
 
@@ -209,7 +211,7 @@ Full policy: [PRIVACY.md](PRIVACY.md).
 
 - Translations, IPA, pronunciation scores and definitions are generated automatically and **may be wrong**. Do not rely on them for legal, medical, safety-critical or other high-stakes purposes.
 - **Your API usage is billed by your provider to your own account.** Set a spending limit on your key.
-- Not affiliated with, endorsed by or sponsored by OpenAI, Anthropic, Google, YouTube or Tencent (HY-MT).
+- Not affiliated with, endorsed by or sponsored by OpenAI, Google, YouTube or Tencent (HY-MT).
 - Provided **"as is", without warranty of any kind** (see [LICENSE](LICENSE)).
 - This is a personal learning project. It is not a commercial product or service, and the developer receives no compensation of any kind from it.
 
