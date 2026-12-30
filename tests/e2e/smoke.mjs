@@ -35,7 +35,7 @@ const browser = await L.launch(udd);
 let ok = false, detail = "";
 try {
   
-  const { sw } = await L.install(browser, ext, []);
+  const { sw, id: extId } = await L.install(browser, ext, []);
   await sw.evaluate(() => chrome.storage.local.set({ localModel: "1.8b", linkEngine: "rules", senseEngine: "dict", openaiKey: "", prefetchAudio: false, ttsEngine: "system" }));
   const page = await browser.newPage();
   if (process.env.SMOKE_WAIT_DL) page.on("console", (m) => /ft:/.test(m.text()) && console.log("[page]", m.text().slice(0, 200)));
@@ -85,8 +85,19 @@ try {
   const downBuiltin = /翻譯對照：使用Chrome 內建翻譯/.test(toastDown);
   // headless may already have the en pack, start downloading it (puppeteer's evaluate counts as a gesture), or need a click first
   const downOk = (downBuiltin || /沒有可用的翻譯引擎|正在下載 Chrome|點一下網頁/.test(toastDown)) && !/下載失敗/.test(toastDown) && downMs < 3000;
-  ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk;
-  detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
+  // toolbar popup: paste text → Translate → same card (translation + IPA) rendered inline
+  // eslint-disable-next-line no-undef -- runs in the service worker
+  await sw.evaluate((u) => { LOCAL_SERVER = u; resetTranslateCache(); }, `http://127.0.0.1:${port}`);
+  const pop = await browser.newPage();
+  await pop.setViewport({ width: 460, height: 600 });
+  await pop.goto(`chrome-extension://${extId}/popup.html`, { waitUntil: "load" });
+  await pop.type("#src", TEXT.slice(0, 60));
+  await pop.click("#go");
+  const pr = await L.waitCard(pop, (x) => x.visible && x.spinners === 0 && L.cjkCount(x.tr) >= 4 && !!x.ipa, 8000);
+  const inSlot = await pop.evaluate(() => !!document.querySelector("#ft-card-slot fast-translate-root"));
+  const popupOk = pr.ok && inSlot;
+  ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk && popupOk;
+  detail = `popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 200)} inSlot=${inSlot} | bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();

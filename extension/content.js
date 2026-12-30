@@ -7,6 +7,9 @@
   try { prev?.teardown?.(); } catch { /* 旧版已失效 */ }
   const life = new AbortController();
   const CAP = { capture: true, signal: life.signal };
+  // 嵌入模式：扩展图示的弹出窗口（popup.html）把卡片直接放在页面里，不浮动、点别处不关闭
+  const EMBED = document.documentElement.dataset.ftEmbed === "popup";
+  const EMBED_CSS = `.card{position:static!important;width:100%!important;max-height:none!important;box-shadow:none!important;border:0!important;padding:4px 0!important}`;
   const T = (id, step, extra) => FTTrace.step("content", id, step, extra);
   // 旧版（无法拆除的孤儿 content script）建立的卡片元素：一律移除，免得出现两个小圆点
   const removeForeignHosts = () => document.querySelectorAll("fast-translate-root:not([data-ft-live])").forEach((e) => e.remove());
@@ -86,8 +89,8 @@
     host = document.createElement("fast-translate-root");
     host.setAttribute("data-ft-live", VERSION);
     root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = `<style>${CSS}</style><div class="card" hidden></div><div class="dot" hidden title="FastTranslate"></div>`;
-    document.documentElement.appendChild(host);
+    root.innerHTML = `<style>${CSS}${EMBED ? EMBED_CSS : ""}</style><div class="card" hidden></div><div class="dot" hidden title="FastTranslate"></div>`;
+    (EMBED && document.getElementById("ft-card-slot") || document.documentElement).appendChild(host);
     root.querySelector(".card").addEventListener("mousedown", (e) => e.stopPropagation());
     const dot = root.querySelector(".dot");
     dot.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); }); // 保留选取
@@ -145,7 +148,7 @@
     current = null;
     root.querySelector(".card").hidden = true;
   }
-  document.addEventListener("mousedown", (e) => { if (current && !e.composedPath().includes(host)) close(); }, CAP);
+  if (!EMBED) document.addEventListener("mousedown", (e) => { if (current && !e.composedPath().includes(host)) close(); }, CAP);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, CAP);
 
   const speak = (text, rate) => {
@@ -324,6 +327,7 @@
   const MARGIN = 8, GAP = 8;
   let anchor = null, cardResize = null;
   function placeCard() {
+    if (EMBED) return;
     const card = root?.querySelector(".card");
     if (!card || card.hidden || !anchor) return;
     const vw = innerWidth, vh = innerHeight;
@@ -522,10 +526,15 @@
     const sel = getSelection();
     const text = normalizeSelection(sel?.toString());
     if (!text) return;
+    const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : { left: 20, bottom: 20, top: 20 };
+    startCard(text, rect, via);
+  }
+
+  // 打开卡片并开始分析（选取文字与弹出窗口共用）
+  function startCard(text, rect, via) {
     const t0 = performance.now();
     ensureHost();
     close();
-    const rect = sel.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : { left: 20, bottom: 20, top: 20 };
     const me = (current = newCardState(text));
     me.traceId = FTTrace.newId();
     step(me, "trigger", { via, text: FTTrace.clip(text) });
@@ -542,4 +551,5 @@
     if (msg.type === "ft-trigger" && getSelection()?.toString().trim()) { prefetchText = null; hideDot(); trigger("alt-t"); }
   }
   chrome.runtime.onMessage.addListener(onRuntimeMessage);
+  if (EMBED) window.FTPopup = { translate: (text) => { const t = normalizeSelection(text); if (t) startCard(t, { left: 0, top: 0, bottom: 0 }, "popup"); } };
 })();

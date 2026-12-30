@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-ft-embed="popup">
+<head>
+<meta charset="utf-8">
+<title>FastTranslate</title>
+<style>
+  body{margin:0;width:460px;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;color:#1f2328;background:#fff}
+  .wrap{padding:12px}
+  textarea{box-sizing:border-box;width:100%;min-height:84px;max-height:220px;resize:vertical;padding:8px 10px;border:1px solid #d0d7de;border-radius:8px;font:inherit}
+  textarea:focus{outline:2px solid #0969da;outline-offset:-1px;border-color:#0969da}
+  .row{display:flex;align-items:center;gap:8px;margin-top:8px}
+  button{padding:6px 16px;border:0;border-radius:6px;background:#0969da;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+  button:disabled{opacity:.5;cursor:default}
+  .hint{color:#6e7781;font-size:12px}
+  .opt{margin-left:auto;color:#0969da;font-size:12px;cursor:pointer;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <textarea id="src" placeholder="貼上英文或其他語言…" autofocus></textarea>
+  <div class="row">
+    <button id="go" disabled>Translate</button>
+    <span class="hint">⌘/Ctrl + Enter</span>
+    <a class="opt" id="opt" href="#">設定</a>
+  </div>
+  <div id="ft-card-slot"></div>
+</div>
+<script src="lib/util.js"></script>
+<script src="lib/trace.js"></script>
+<script src="lib/lang.js"></script>
+<script src="lib/engine.js"></script>
+<script src="lib/bitrans.js"></script>
+<script src="content.js"></script>
+<script src="popup.js"></script>
+</body>
+</html>

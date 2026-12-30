@@ -74,7 +74,6 @@ function diagnostics() {
     dict: FTPhon.ready, ...enrichStatus(), port: { ...portStats } };
 }
 
-chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
 // =====================================================================
 // 安装 / 更新：自我修复（不需要移除再载入扩展），并把新的 content script 注入已开启的分页（不用重新整理）

@@ -82,7 +82,8 @@
   },
   "options_page": "options.html",
   "action": {
-    "default_title": "FastTranslate（点此打开设定）",
+    "default_title": "FastTranslate",
+    "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
