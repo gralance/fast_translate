@@ -133,15 +133,22 @@ chrome.tabs.onActivated.addListener(({ tabId }) => setPageMenuTitle(tabId));
 chrome.tabs.onRemoved.addListener((tabId) => bilingualTabs.delete(tabId));
 chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (info.status === "loading" && bilingualTabs.delete(tabId) && tab.active) setPageMenuTitle(tabId); });
 
+let menusBuilt = false; // 同一次 service worker 生命周期只建一次（避免启动与 onInstalled 同时建立 → 重复 id）
 function createMenus() {
+  if (menusBuilt) return;
+  menusBuilt = true;
   chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({ id: "ft-page", title: PAGE_MENU_ON, contexts: ["page", "selection", "frame"] });
-    chrome.contextMenus.create({ id: "ft-pdf", title: "FastTranslate：PDF 双语对照", contexts: ["page", "frame"], documentUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "file:///*.pdf", "file:///*.PDF", "*://*/*.PDF"] });
-    chrome.contextMenus.create({ id: "ft-pdf-link", title: "FastTranslate：用双语对照打开这个 PDF", contexts: ["link"], targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"] });
+    const logErr = () => { if (chrome.runtime.lastError) console.warn(LOG, "context menu", chrome.runtime.lastError.message); };
+    chrome.contextMenus.create({ id: "ft-page", title: PAGE_MENU_ON, contexts: ["page", "selection", "frame"] }, logErr);
+    chrome.contextMenus.create({ id: "ft-pdf", title: "FastTranslate：PDF 双语对照", contexts: ["page", "frame"], documentUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "file:///*.pdf", "file:///*.PDF", "*://*/*.PDF"] }, logErr);
+    chrome.contextMenus.create({ id: "ft-pdf-link", title: "FastTranslate：用双语对照打开这个 PDF", contexts: ["link"], targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"] }, logErr);
   });
 }
+// 每次 service worker 启动都重建（removeAll + create，可重复执行）：
+// 只依赖 onInstalled / onStartup 时，某些更新 / 重新载入情况下右键选单会消失
 chrome.runtime.onInstalled.addListener(createMenus);
 chrome.runtime.onStartup.addListener(createMenus);
+createMenus();
 
 async function toggleBilingualPage(tab) {
   if (!tab?.id) return;
