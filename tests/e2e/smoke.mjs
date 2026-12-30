@@ -35,8 +35,14 @@ try {
   const clickBtn = () => page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector(".pause").click());
   const b0 = await btn(); await clickBtn(); const b1 = await btn(); await clickBtn(); const b2 = await btn();
   const pauseOk = b0 === "⏸" && b1 === "▶" && b2 === "⏸";
-  ok = r.ok && !/超时/.test(c.err) && pauseOk;
-  detail = `${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2}`;
+  // vocab: collapsed by default as 生词（N）; opening it is remembered
+  const v0 = c.vocabOpen;
+  await page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector("details.vocab summary").click());
+  await page.waitForFunction(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector("details.vocab").open, { timeout: 2000 });
+  const saved = await sw.evaluate(async () => { for (let i = 0; i < 20 && !(await chrome.storage.local.get("vocabOpen")).vocabOpen; i++) await new Promise((r) => setTimeout(r, 50)); return (await chrome.storage.local.get("vocabOpen")).vocabOpen; });
+  const vocabOk = v0 === false && /生词（\d+）/.test(c.text) && saved === true;
+  ok = r.ok && !/超时/.test(c.err) && pauseOk && vocabOk;
+  detail = `${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} vocab closed=${v0 === false} remembered=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();

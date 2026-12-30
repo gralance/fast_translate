@@ -234,9 +234,10 @@
   }
 
   function vocabSectionHtml(c) {
-    if (isLoading(c, "vocab")) return `<div class="sec"><div class="h">生词</div>${placeholder("查词典、依语境挑选释义")}</div>`;
+    // 预设收合成一行「生词（N）」，点开后记住选择（资料仍会先取得，展开是即时的）
+    if (isLoading(c, "vocab")) return c.vocabOpen ? `<div class="sec"><div class="h">生词</div>${placeholder("查词典、依语境挑选释义")}</div>` : "";
     if (!c.words.length) return "";
-    return `<div class="sec"><div class="h">生词</div>${c.words.map(wordHtml).join("")}</div>`;
+    return `<details class="sec vocab"${c.vocabOpen ? " open" : ""}><summary class="h" style="cursor:pointer">生词（${c.words.length}）</summary>${c.words.map(wordHtml).join("")}</details>`;
   }
 
   // 除错模式：卡片上的追踪时间线（步骤、相对毫秒、错误）
@@ -293,6 +294,11 @@
     const on = (sel, fn) => card.querySelectorAll(sel).forEach((el) => (el.onclick = (e) => fn(el, e)));
     on(".play", () => speak(c.text));
     on(".stop", () => { port?.postMessage({ type: "stop" }); if (c.paused) { c.paused = false; render(); } });
+    card.querySelector("details.vocab")?.addEventListener("toggle", (e) => {
+      if (c.vocabOpen === e.target.open) return;
+      c.vocabOpen = e.target.open;
+      chrome.storage.local.set({ vocabOpen: c.vocabOpen }).catch(() => {});
+    });
     on(".pause", () => { c.paused = !c.paused; port?.postMessage({ type: c.paused ? "pause" : "resume" }); render(); });
     on(".x", close);
     on(".dbg-copy", async (el) => {
@@ -377,7 +383,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, vocabOpen: false, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -479,9 +485,9 @@
     const me = (current = newCardState(text));
     me.traceId = FTTrace.newId();
     step(me, "trigger", { via, text: FTTrace.clip(text) });
-    chrome.storage.local.get({ debugMode: false, showWeak: true }).then((r) => {
+    chrome.storage.local.get({ debugMode: false, showWeak: true, vocabOpen: false }).then((r) => {
       if (current !== me) return;
-      me.debug = !!r.debugMode; me.showWeak = r.showWeak !== false; render();
+      me.debug = !!r.debugMode; me.showWeak = r.showWeak !== false; me.vocabOpen = !!r.vocabOpen; render();
     }).catch(() => {});
     position(rect);
     render();

@@ -144,7 +144,8 @@ export async function readCard(page) {
       stdIpaShown: [...card.querySelectorAll(".ipa")].some((e) => /^(标准|標準)/.test(e.innerText)),
       rect: (() => { const r = card.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, vh: innerHeight, vw: innerWidth }; })(),
       links: [...card.querySelectorAll(".lk")].filter((e) => !e.closest("details")).length,
-      words: [...card.querySelectorAll(".sec .w")].map((e) => e.innerText.replace(/\s+/g, " ").trim()),
+      vocabOpen: q("details.vocab")?.open ?? null,
+      words: [...card.querySelectorAll(".sec .w")].map((e) => e.textContent.replace(/\s+/g, " ").trim()),
       spinners: card.querySelectorAll(".ph, .spin").length,
       text: card.innerText,
     };
