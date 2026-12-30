@@ -1,5 +1,5 @@
 // FastTranslate 整页双语：区块筛选与翻译队列（纯逻辑，可在 node 测试）
-//   - 只排队视窗内 / 附近的段落；视窗内优先（prio 0），附近次之（prio 1）
+//   - 只排队视窗内 / 附近的段落；视窗内优先（prio 0），附近次之（prio 1）；同优先级时最新加入的先送（只在乎目前画面）
 //   - 多段合并成一个请求（maxItems / maxChars），同时最多 concurrency 个请求
 //   - 尚未送出的段落捲出范围时 drop() 掉，不浪费请求
 (() => {
@@ -17,7 +17,8 @@
     return cjk >= 4;
   }
 
-  function createQueue({ run, concurrency = 3, maxItems = 8, maxChars = 2400 }) {
+  // timeoutMs：一批超过这个时间还没结束就强制释放名额（防止卡住的请求永久占位，导致之后都不再翻译）
+  function createQueue({ run, concurrency = 3, maxItems = 8, maxChars = 2400, timeoutMs = 30000 }) {
     const pending = new Map(); // key -> { key, text, prio, seq }
     let seq = 0, active = 0;
 
@@ -30,7 +31,7 @@
     const has = (key) => pending.has(key);
 
     function takeBatch() {
-      const sorted = [...pending.values()].sort((a, b) => a.prio - b.prio || a.seq - b.seq);
+      const sorted = [...pending.values()].sort((a, b) => a.prio - b.prio || b.seq - a.seq);
       const batch = [];
       let chars = 0;
       for (const it of sorted) {
@@ -46,7 +47,11 @@
       while (active < concurrency && pending.size) {
         const batch = takeBatch();
         active++;
-        Promise.resolve().then(() => run(batch)).catch((e) => console.warn("[ft:biqueue] batch failed", e)).finally(() => { active--; pump(); });
+        let timer;
+        const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`batch timed out after ${timeoutMs} ms`)), timeoutMs); });
+        Promise.race([Promise.resolve().then(() => run(batch)), timeout])
+          .catch((e) => console.warn("[ft:biqueue] batch failed", e))
+          .finally(() => { clearTimeout(timer); active--; pump(); });
       }
     }
     const clear = () => pending.clear();

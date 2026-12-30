@@ -96,17 +96,19 @@ function biSystemPrompt(context, langs = []) {
 专有名词、人名、程式码保留原文。只输出 JSON：{"t":[与输入同样数量与顺序的译文]}，不要其他文字。`;
 }
 
-async function biTranslateViaLLM(s, items, context, langs) {
+// 双语请求必须有时间上限：卡住的请求会一直占用共用的同时请求名额（划词卡片也会被拖住）
+const BI_LOCAL_TIMEOUT_MS = 10000, BI_LLM_TIMEOUT_MS = 20000;
+async function biTranslateViaLLM(s, items, context, langs, signal) {
   const sys = biSystemPrompt(context, langs);
   const user = JSON.stringify(items);
   if (s.provider === "claude" && s.anthropicKey) {
-    const res = await claudeFetch(s, { model: s.claudeModel, max_tokens: 8192, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: user }] });
+    const res = await claudeFetch(s, { model: s.claudeModel, max_tokens: 8192, thinking: { type: "disabled" }, system: sys, messages: [{ role: "user", content: user }] }, signal);
     if (!res.ok) throw await httpError("Claude API", res, 200);
     return (await res.json()).content?.map((c) => c.text || "").join("");
   }
   if (!s.openaiKey) throw new Error("没有可用的 API Key");
   const res = await openaiChat(s, { model: s.openaiModel, response_format: { type: "json_object" },
-    messages: [{ role: "system", content: sys }, { role: "user", content: user }] });
+    messages: [{ role: "system", content: sys }, { role: "user", content: user }] }, signal);
   return (await res.json()).choices?.[0]?.message?.content;
 }
 
@@ -122,11 +124,11 @@ async function biTranslate(texts, context = "", langs = [], local = false) {
   let arr = null;
   const model = local && LOCAL_MODELS[s.trEngine];
   if (model) {
-    try { arr = await Promise.all(items.map((t, k) => localServerTranslate(t, model, null, itemLangs[k]))); }
+    try { arr = await Promise.all(items.map((t, k) => localServerTranslate(t, model, AbortSignal.timeout(BI_LOCAL_TIMEOUT_MS), itemLangs[k]))); }
     catch (e) { if (!hasLlmKey(s)) throw e; console.warn(LOG, "bi local translate failed, using LLM:", errText(e)); }
   }
   if (!arr) {
-    const content = await withLlmSlot(null, () => biTranslateViaLLM(s, items, context, itemLangs)); // 与划词共用同时请求上限
+    const content = await withLlmSlot(null, () => biTranslateViaLLM(s, items, context, itemLangs, AbortSignal.timeout(BI_LLM_TIMEOUT_MS))); // 与划词共用同时请求上限
     arr = extractJsonObject(content)?.t;
   }
   if (!Array.isArray(arr) || arr.length !== items.length) throw new Error("大模型译文数量不符");

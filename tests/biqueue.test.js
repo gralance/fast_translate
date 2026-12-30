@@ -26,7 +26,7 @@ test("visible blocks go first, batched by items and chars", () => {
   q.add("vis2", "c".repeat(95), 0);
   q.add("vis3", "d".repeat(10), 0);
   const b1 = q.takeBatch().map((i) => i.key);
-  assert.deepStrictEqual(b1, ["vis1", "vis3", "near1"]); // vis2 超过字数上限，留到下一批
+  assert.deepStrictEqual(b1, ["vis3", "vis1", "near1"]); // 同优先级最新的先；vis2 超过字数上限，留到下一批
   assert.deepStrictEqual(q.takeBatch().map((i) => i.key), ["vis2"]);
   assert.strictEqual(q.size, 0);
 });
@@ -63,4 +63,19 @@ test("failing batch does not stall the queue", async () => {
   q.pump();
   for (let i = 0; i < 10; i++) await tick();
   assert.strictEqual(calls, 2);
+});
+
+test("a hung batch is released after timeoutMs so later batches still run", async () => {
+  let calls = 0;
+  const q = createQueue({ concurrency: 1, maxItems: 1, timeoutMs: 30, run: () => { calls++; return calls === 1 ? new Promise(() => {}) : Promise.resolve(); } });
+  q.add("hung", "aa bb"); q.add("next", "cc dd"); q.pump();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(calls, 2);
+  assert.equal(q.active, 0);
+});
+
+test("same priority: newest item is sent first", () => {
+  const q = createQueue({ run: async () => {}, maxItems: 1 });
+  q.add("old", "aa bb", 0); q.add("new", "cc dd", 0);
+  assert.equal(q.takeBatch()[0].key, "new");
 });

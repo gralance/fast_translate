@@ -36,15 +36,16 @@
     return out;
   }
 
-  // 只翻译视窗内与附近（上下各一屏）的段落；视窗内优先。多段合并一个请求，最多 3 个请求同时进行
+  // 只翻译视窗内与附近（上下各一屏）的段落；视窗内优先。多段合并一个请求，最多 10 个请求同时进行
   const ids = new WeakMap(); const byId = new Map(); let nextId = 0;
   const keyOf = (el) => { let k = ids.get(el); if (k == null) { k = ++nextId; ids.set(el, k); byId.set(k, el); } return k; };
   const textOf = (el) => el.innerText.replace(/\s+/g, " ").trim();
   let failed = false;
   // 一批卡住（翻译器 / 背景没回应）就会永久占住并发名额，之后捲动的新内容都不会再翻：每批限时
-  const BATCH_TIMEOUT_MS = 20000;
+  const BATCH_TIMEOUT_MS = 10000; // 本地翻译通常 < 1 s；超过 10 s 视为卡住，放弃
+  const PAGE_CONCURRENCY = 10; // 最多同时 10 批（本地翻译免费；大模型另受背景的同时请求上限 10 约束）
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(`逾时 ${ms / 1000}s`)), ms))]);
-  const queue = FTBiQueue.createQueue({ concurrency: 3, maxItems: 8, maxChars: 2400, run: async (items) => {
+  const queue = FTBiQueue.createQueue({ concurrency: PAGE_CONCURRENCY, maxItems: 8, maxChars: 2400, timeoutMs: BATCH_TIMEOUT_MS + 5000, run: async (items) => {
     const els = items.map((it) => byId.get(it.key)).filter((el) => el?.isConnected && !el.dataset.ftbi && !overlapsTranslated(el));
     if (!els.length || !S.on) return;
     const texts = els.map(textOf); // 先取文字，再插入占位符
@@ -61,7 +62,7 @@
     } catch (e) {
       console.warn("[ft:page] translate failed", e);
       spans.forEach((s) => s.remove());
-      els.forEach((el) => { delete el.dataset.ftbi; if (S.on) io.observe(el); }); // 失败/逾时：放回，捲回来时可以重试
+      // 失败 / 逾时：直接放弃这几段（保留 data-ftbi，不重试），名额留给目前画面上的新请求
       if (!failed) { failed = true; toast("翻译失败：" + e.message); setTimeout(() => { failed = false; }, 5000); }
     }
   } });
