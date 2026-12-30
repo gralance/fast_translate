@@ -16,7 +16,7 @@
   window.__fastTranslate = {
     version: VERSION,
     alive: () => { try { return !!chrome.runtime?.id; } catch { return false; } },
-    teardown: () => { life.abort(); hostWatch.disconnect(); try { chrome.runtime.onMessage.removeListener(onRuntimeMessage); } catch { /* */ } host?.remove(); },
+    teardown: () => { life.abort(); hostWatch.disconnect(); cardResize?.disconnect(); try { chrome.runtime.onMessage.removeListener(onRuntimeMessage); } catch { /* */ } host?.remove(); },
   };
   FTTrace.captureGlobalErrors("content", (where) => where.includes(chrome.runtime.getURL("")));
 
@@ -55,7 +55,6 @@
   .muted{color:#6e7781;font-size:12px}
   .tr{font-size:15px}
   .ipa{font-family:"Lucida Sans Unicode","Charis SIL","Doulos SIL",serif}
-  .src u{text-decoration:underline 2px #0969da;text-underline-offset:3px;cursor:pointer}
   .lk{margin:3px 0;cursor:pointer} .wk{cursor:pointer} .weak{margin:3px 0} .lk:hover{background:rgba(9,105,218,.08);border-radius:4px}
   .tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;background:#ddf4ff;color:#0550ae;margin-right:4px}
   .tag.local{background:#eee;color:#666}
@@ -63,7 +62,6 @@
   .err{color:#cf222e;font-size:13px}
   .ph{color:#6e7781;font-size:12px;min-height:1.5em}
   details.senses{font-size:12px;color:#6e7781} details.senses summary{cursor:pointer}
-  .src .wd{cursor:pointer;border-radius:3px}.src .wd:hover{background:rgba(9,105,218,.15)}
   .score{background:#f6f8fa;border-radius:8px;padding:8px 10px;margin-top:6px}
   .big{font-size:28px;font-weight:700;margin-right:10px}
   .bars span{display:inline-block;margin-right:10px;font-size:12px}
@@ -225,7 +223,7 @@
   }
 
   function vocabSectionHtml(c) {
-    // 预设收合成一行「生词（N）」，点开后记住选择（资料仍会先取得，展开是即时的）
+    // 预设展开（选项 vocabOpen）；收合时标题显示数量，选择会被记住
     if (isLoading(c, "vocab")) return c.vocabOpen ? `<div class="sec"><div class="h">生词</div>${placeholder("查词典、依语境挑选释义")}</div>` : "";
     if (!c.words.length) return "";
     return `<details class="sec vocab"${c.vocabOpen ? " open" : ""}><summary class="h" style="cursor:pointer">生词（${c.words.length}）${c.vocabOpen ? "" : "▸"}</summary>${c.words.map(wordHtml).join("")}</details>`;
@@ -250,20 +248,6 @@
       ${vocabSectionHtml(c)}`;
   }
 
-  // 原文每个单词包成 <span class="wd">，可单独点读
-  function wrapWordsForPlayback(srcEl) {
-    const walker = document.createTreeWalker(srcEl, NodeFilter.SHOW_TEXT);
-    const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
-    for (const n of nodes) {
-      const frag = document.createDocumentFragment();
-      for (const part of n.textContent.split(/([A-Za-z]+(?:['’][A-Za-z]+)*)/)) {
-        if (/^[A-Za-z]/.test(part)) { const sp = document.createElement("span"); sp.className = "wd"; sp.textContent = part; frag.append(sp); }
-        else if (part) frag.append(part);
-      }
-      n.replaceWith(frag);
-    }
-  }
-
   const MIC_TIMEOUT_MS = 15000; // 蓝牙耳机切换到通话模式可能要好几秒
   function toggleShadowing(c) {
     if (c.rec === "recording") {
@@ -281,40 +265,39 @@
     }, MIC_TIMEOUT_MS);
   }
 
+  // 连音 / 生词区块收合：记住使用者的选择（下次开卡片沿用）
+  function bindSectionToggle(card, c, cls, key) {
+    card.querySelector(`details.${cls}`)?.addEventListener("toggle", (e) => {
+      if (c[key] === e.target.open) return;
+      c[key] = e.target.open;
+      chrome.storage.local.set({ [key]: c[key] }).catch((err) => console.warn(`[ft:content] save ${key} failed`, err));
+      render();
+    });
+  }
+
+  async function copyDebugReport(c, msgEl) {
+    try {
+      const card0 = { traceId: c.traceId, timeline: c.timeline, rx: c.rx, error: c.error, sections: c.sec, textLength: c.text.length, page: location.origin };
+      const r = await chrome.runtime.sendMessage({ type: "ft-debug-report", card: card0 });
+      await navigator.clipboard.writeText(JSON.stringify(r?.report || { error: r?.error || "背景程式没有回应", card: card0 }, null, 2));
+      if (msgEl) msgEl.textContent = "已複製 ✓";
+    } catch (e) { if (msgEl) msgEl.textContent = "複製失敗：" + e.message; }
+  }
+
   function bindCardEvents(card, c) {
     const on = (sel, fn) => card.querySelectorAll(sel).forEach((el) => (el.onclick = (e) => fn(el, e)));
     on(".play", () => speak(c.text));
     on(".stop", () => { port?.postMessage({ type: "stop" }); if (c.paused) { c.paused = false; render(); } });
-    card.querySelector("details.link")?.addEventListener("toggle", (e) => {
-      if (c.linkOpen === e.target.open) return;
-      c.linkOpen = e.target.open;
-      chrome.storage.local.set({ linkOpen: c.linkOpen }).catch((e) => console.warn("[ft:content] save linkOpen failed", e));
-      render();
-    });
-    card.querySelector("details.vocab")?.addEventListener("toggle", (e) => {
-      if (c.vocabOpen === e.target.open) return;
-      c.vocabOpen = e.target.open;
-      chrome.storage.local.set({ vocabOpen: c.vocabOpen }).catch((e) => console.warn("[ft:content] save vocabOpen failed", e));
-      render();
-    });
+    bindSectionToggle(card, c, "link", "linkOpen");
+    bindSectionToggle(card, c, "vocab", "vocabOpen");
     on(".pause", () => { c.paused = !c.paused; port?.postMessage({ type: c.paused ? "pause" : "resume" }); render(); });
     on(".x", close);
-    on(".dbg-copy", async (el) => {
-      const msg = card.querySelector(".dbg-msg");
-      try {
-        const card0 = { traceId: c.traceId, timeline: c.timeline, rx: c.rx, error: c.error, sections: c.sec, textLength: c.text.length, page: location.origin };
-        const r = await chrome.runtime.sendMessage({ type: "ft-debug-report", card: card0 });
-        await navigator.clipboard.writeText(JSON.stringify(r?.report || { error: r?.error || "背景程式没有回应", card: card0 }, null, 2));
-        msg.textContent = "已複製 ✓";
-      } catch (e) { msg.textContent = "複製失敗：" + e.message; }
-    });
+    on(".dbg-copy", () => copyDebugReport(c, card.querySelector(".dbg-msg")));
     on(".shadow", () => toggleShadowing(c));
     on(".myrec", () => port?.postMessage({ type: "rec-play" }));
     on(".ref", () => speak(c.text));
     on(".rate", (el) => { c.rate = +el.dataset.r; render(); speak(c.text); });
     on(".lk, .wk", (el, e) => { e.preventDefault(); speak(c.linking[+el.dataset.i].span); });
-    on(".src .wd", (el, e) => { e.stopPropagation(); speak(el.textContent, 0.85); });
-    on(".src u", (el) => speak(el.textContent));
     on("[data-w]", (el) => { const w = c.words[+el.dataset.w]; speak(w.lemma || w.word, 0.85); });
     on("[data-say]", (el) => speak(el.dataset.say));
   }
@@ -323,7 +306,6 @@
     const c = current;
     const card = root.querySelector(".card");
     card.innerHTML = cardHtml(c);
-    const srcEl = card.querySelector(".src"); if (srcEl) wrapWordsForPlayback(srcEl);
     bindCardEvents(card, c);
     placeCard();
   }
@@ -331,7 +313,7 @@
   // 卡片位置：优先放在选取下方，放不下就放上方，再不行就贴齐视窗顶端并限制高度（内部卷动）；
   // 永远完整留在视窗内（上下左右各留 8px）。区块陆续到达卡片变高、视窗大小改变时重新计算
   const MARGIN = 8, GAP = 8;
-  let anchor = null;
+  let anchor = null, cardResize = null;
   function placeCard() {
     const card = root?.querySelector(".card");
     if (!card || card.hidden || !anchor) return;
@@ -351,7 +333,10 @@
     const card = root.querySelector(".card");
     card.hidden = false;
     anchor = { left: rect.left, top: rect.top, bottom: rect.bottom };
-    if (!card.__ftResize) { card.__ftResize = new ResizeObserver(placeCard); card.__ftResize.observe(card); }
+    if (cardResize?.target !== card) { // 卡片元素可能随 host 重建而换新
+      cardResize?.disconnect();
+      cardResize = new ResizeObserver(placeCard); cardResize.observe(card); cardResize.target = card;
+    }
     placeCard();
   }
   addEventListener("resize", placeCard, CAP);
@@ -381,7 +366,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, vocabOpen: true, linkOpen: true, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, timedOut: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, vocabOpen: true, linkOpen: true, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -472,9 +457,53 @@
   // 卡片的追踪步骤：记录到 FTTrace，并放进卡片时间线（除错模式才显示）
   const step = (me, name, extra) => { me.timeline.push(T(me.traceId, name, extra)); if (me.timeline.length > 60) me.timeline.shift(); };
 
+  // 保险：任何区块超过 SECTION_TIMEOUT_MS 还没回来，就改用本地后备并显示原因，绝不无限转圈
+  function onWatchdog(me) {
+    if (current !== me || allSectionsDone(me)) return;
+    const late = SECTIONS.filter((n) => me.sec[n] === "loading");
+    step(me, "watchdog timeout", { late: late.join(",") });
+    me.timedOut = true;
+    late.forEach((n) => applyFallback(me, n));
+    if (!me.error) me.error = `部分结果超时（${late.join("、")}），已改用本地结果。`;
+    render();
+    appendDiagnostics(me);
+  }
+
+  // 诊断：问背景程式现在的状态（最多等 2 秒），直接显示在卡片上
+  async function appendDiagnostics(me) {
+    let d = null;
+    try {
+      const diag = chrome.runtime.sendMessage({ type: "ft-diag" }); // 扩展重新载入后会同步 throw
+      d = await Promise.race([diag, new Promise((r) => setTimeout(() => r(null), 2000))]);
+    } catch (e) {
+      if (current === me) { me.error += ` 〔诊断失败：${e.message}〕`; render(); }
+      return;
+    }
+    if (current !== me) return;
+    me.error += diagnosisText(d, me);
+    render();
+  }
+
+  function diagnosisText(d, me) {
+    const rx = `卡片收到 ${me.rx.received}`;
+    if (!d) return ` 〔诊断：背景程式没有回应，${rx}〕`;
+    const last = d.lastEnrich ? `${d.lastEnrich.step}，${d.lastEnrich.agoSec}s 前` : "无（背景没收到请求）";
+    const port = d.port ? `，背景送出 ${d.port.posted}／失败 ${d.port.failed}${d.port.lastError ? "（" + d.port.lastError + "）" : ""}${d.port.handlerError ? "，错误：" + d.port.handlerError : ""}` : "";
+    const ignored = me.rx.ignored || me.rx.errors ? `（忽略 ${me.rx.ignored}、出错 ${me.rx.errors}：${me.rx.why}）` : "";
+    return ` 〔诊断：背景 v${d.version}，已运行 ${d.upSec}s，词典${d.dict ? "已载入" : "未载入"}，进行中 ${d.inflight}，最后请求 ${last}${port}，${rx}${ignored}〕`;
+  }
+
+  // 卡片设定（除错模式、弱读、区块预设展开）：非同步载入后重画
+  function loadCardOptions(me) {
+    chrome.storage.local.get({ debugMode: false, showWeak: true, vocabOpen: true, linkOpen: true }).then((r) => {
+      if (current !== me) return;
+      me.debug = !!r.debugMode; me.showWeak = r.showWeak !== false; me.vocabOpen = r.vocabOpen !== false; me.linkOpen = r.linkOpen !== false; render();
+    }).catch((e) => console.warn("[ft:content] load card options failed", e));
+  }
+
   async function trigger(via = "") {
     const sel = getSelection();
-    const text = sel?.toString().replace(/\s+/g, " ").trim();
+    const text = normalizeSelection(sel?.toString());
     if (!text) return;
     const t0 = performance.now();
     ensureHost();
@@ -483,34 +512,13 @@
     const me = (current = newCardState(text));
     me.traceId = FTTrace.newId();
     step(me, "trigger", { via, text: FTTrace.clip(text) });
-    chrome.storage.local.get({ debugMode: false, showWeak: true, vocabOpen: true, linkOpen: true }).then((r) => {
-      if (current !== me) return;
-      me.debug = !!r.debugMode; me.showWeak = r.showWeak !== false; me.vocabOpen = r.vocabOpen !== false; me.linkOpen = r.linkOpen !== false; render();
-    }).catch((e) => console.warn("[ft:content] load card options failed", e));
+    loadCardOptions(me);
     position(rect);
     render();
     if (!connectPort(me, t0)) return;
     port.postMessage({ type: "enrich", text, traceId: me.traceId });
     step(me, "enrich sent");
-    // 保险：任何区块超过 SECTION_TIMEOUT_MS 还没回来，就改用本地后备并显示原因，绝不无限转圈
-    setTimeout(() => {
-      if (current !== me || allSectionsDone(me)) return;
-      const late = SECTIONS.filter((n) => me.sec[n] === "loading");
-      step(me, "watchdog timeout", { late: late.join(",") });
-      me.timedOut = true;
-      late.forEach((n) => applyFallback(me, n));
-      if (!me.error) me.error = `部分结果超时（${late.join("、")}），已改用本地结果。`;
-      render();
-      // 诊断：问背景程式现在的状态，直接显示在卡片上
-      const diag = chrome.runtime.sendMessage({ type: "ft-diag" });
-      const timeout = new Promise((r) => setTimeout(() => r(null), 2000));
-      Promise.race([diag, timeout]).then((d) => {
-        if (current !== me) return;
-        me.error += d ? ` 〔诊断：背景 v${d.version}，已运行 ${d.upSec}s，词典${d.dict ? "已载入" : "未载入"}，进行中 ${d.inflight}，最后请求 ${d.lastEnrich ? d.lastEnrich.step + "，" + d.lastEnrich.agoSec + "s 前" : "无（背景没收到请求）"}${d.port ? `，背景送出 ${d.port.posted}／失败 ${d.port.failed}${d.port.lastError ? "（" + d.port.lastError + "）" : ""}${d.port.handlerError ? "，错误：" + d.port.handlerError : ""}` : ""}，卡片收到 ${me.rx.received}${me.rx.ignored || me.rx.errors ? `（忽略 ${me.rx.ignored}、出错 ${me.rx.errors}：${me.rx.why}）` : ""}〕`
-          : ` 〔诊断：背景程式没有回应，卡片收到 ${me.rx.received}〕`;
-        render();
-      }).catch((e) => { if (current === me) { me.error += ` 〔诊断失败：${e.message}〕`; render(); } });
-    }, SECTION_TIMEOUT_MS);
+    setTimeout(() => onWatchdog(me), SECTION_TIMEOUT_MS);
     await fetchLocalTranslation(me);
   }
 
