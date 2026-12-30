@@ -54,8 +54,9 @@ export function exportExtension(dest, ref = null) {
 
 export async function launch(userDataDir) {
   return puppeteer.launch({
-    executablePath: CHROME, headless: false, pipe: true, enableExtensions: true, userDataDir,
-    args: ["--no-first-run", "--no-default-browser-check", "--window-position=3000,3000", "--window-size=1100,850"],
+    // new headless (supports extensions) so test runs never pop up windows; E2E_HEADFUL=1 only for manual debugging
+    executablePath: CHROME, headless: !process.env.E2E_HEADFUL, pipe: true, enableExtensions: true, userDataDir,
+    args: ["--no-first-run", "--no-default-browser-check", "--window-size=1100,850"],
     defaultViewport: { width: 1100, height: 760 },
   });
 }
