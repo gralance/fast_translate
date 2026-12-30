@@ -30,8 +30,13 @@ try {
   if (!(await L.clickDot(page, 3000))) throw new Error("selection dot not shown");
   const r = await L.waitCard(page, (c) => c.visible && c.spinners === 0 && L.cjkCount(c.tr) >= 4 && !!c.ipa, 8000);
   const c = r.card;
-  ok = r.ok && !/超时/.test(c.err);
-  detail = `${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}"`;
+  // toolbar: ⏸ toggles to ▶ and back
+  const btn = () => page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector(".pause")?.textContent || "");
+  const clickBtn = () => page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector(".pause").click());
+  const b0 = await btn(); await clickBtn(); const b1 = await btn(); await clickBtn(); const b2 = await btn();
+  const pauseOk = b0 === "⏸" && b1 === "▶" && b2 === "⏸";
+  ok = r.ok && !/超时/.test(c.err) && pauseOk;
+  detail = `${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();

@@ -48,6 +48,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     case "ft-warm": warmUp(); return;
     case "ft-diag": reply(diagnostics()); return;
     case "ft-trace": FTTrace.record(msg.ev); return;
+    case "ft-audio-ended": notifyAudioEnded(); return;
     case "ft-debug-report": return replyWith(debugReport(msg.card), reply, (report) => ({ report }));
     case "ft-self-heal": return replyWith(selfHeal("manual"), reply, (r) => r);
   }
@@ -611,6 +612,14 @@ async function toOffscreen(msg) {
   return undefined;
 }
 
+async function pauseAudio(paused) {
+  if (paused) chrome.tts.pause(); else chrome.tts.resume();
+  if (await chrome.offscreen.hasDocument?.()) await toOffscreen({ type: paused ? "pause" : "resume" }).catch(() => {});
+}
+// 播放结束 → 通知所有打开的卡片
+const cardPorts = new Set();
+const notifyAudioEnded = () => cardPorts.forEach((post) => post({ type: "audio-ended" }));
+
 async function stopAudio() {
   chrome.tts.stop();
   if (await chrome.offscreen.hasDocument?.()) chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch(() => {});
@@ -668,7 +677,7 @@ async function speak(text, rate) {
       console.warn(LOG, "cloud TTS failed, using system voice", e);
     }
   }
-  chrome.tts.speak(text, { lang: "en-US", rate });
+  chrome.tts.speak(text, { lang: "en-US", rate, onEvent: (e) => { if (["end", "interrupted", "cancelled", "error"].includes(e.type)) notifyAudioEnded(); } });
   return { engine: "system", warn };
 }
 
@@ -774,7 +783,7 @@ async function handleSpeak(msg, post) {
 chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "ft") return;
   const ctrl = new AbortController();
-  port.onDisconnect.addListener(() => ctrl.abort()); // 卡片关闭：中止进行中的大模型请求
+  port.onDisconnect.addListener(() => { ctrl.abort(); cardPorts.delete(post); }); // 卡片关闭：中止进行中的大模型请求
   const post = (m) => {
     try { port.postMessage(m); portStats.posted++; return true; }
     catch (e) {
@@ -784,6 +793,7 @@ chrome.runtime.onConnect.addListener((port) => {
     }
   };
 
+  cardPorts.add(post);
   const handlers = {
     warm: () => ensureOffscreen(),
     enrich: (msg) => handleEnrich(msg.text, post, ctrl.signal, msg.traceId || FTTrace.newId()),
@@ -793,6 +803,8 @@ chrome.runtime.onConnect.addListener((port) => {
     "rec-play": () => toOffscreen({ type: "rec-play" }),
     speak: (msg) => handleSpeak(msg, post),
     stop: () => stopAudio(),
+    pause: () => pauseAudio(true),
+    resume: () => pauseAudio(false),
   };
 
   port.onMessage.addListener((msg) => {

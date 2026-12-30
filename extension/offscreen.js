@@ -18,6 +18,9 @@ function stopAll() {
   nextTime = 0;
 }
 
+// 播放结束：通知背景程式（卡片的暂停钮回复原状）
+const audioEnded = () => chrome.runtime.sendMessage({ type: "ft-audio-ended" }).catch(() => {});
+
 function audioCtx() {
   if (!ctx) ctx = new AudioContext({ sampleRate: 24000 });
   if (ctx.state === "suspended") ctx.resume();
@@ -35,7 +38,7 @@ function schedule(f32, rate = 24000) {
   src.start(t);
   nextTime = t + buf.duration;
   sources.push(src);
-  src.onended = () => { sources = sources.filter((x) => x !== src); };
+  src.onended = () => { sources = sources.filter((x) => x !== src); if (!sources.length) audioEnded(); };
 }
 
 function pcm16ToF32(b64) {
@@ -251,6 +254,7 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
       case "play": {
         stopAll();
         mp3 = new Audio("data:audio/mp3;base64," + msg.b64);
+        mp3.onended = audioEnded;
         try { await mp3.play(); return { ok: true }; } catch (e) { return { ok: false, error: String(e) }; }
       }
       case "rt-speak":
@@ -280,6 +284,15 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         return { ok: true };
       case "stop":
         stopAll();
+        return { ok: true };
+      // 暂停 / 继续：MP3 用 audio 元素，Realtime 与录音回放用 AudioContext suspend/resume
+      case "pause":
+        mp3?.pause();
+        if (ctx?.state === "running") await ctx.suspend();
+        return { ok: true };
+      case "resume":
+        if (mp3 && mp3.paused && !mp3.ended) await mp3.play().catch(() => {});
+        if (ctx?.state === "suspended") await ctx.resume();
         return { ok: true };
       default:
         console.warn("[ft:offscreen] unknown message", msg.type);

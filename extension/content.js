@@ -141,7 +141,10 @@
   document.addEventListener("mousedown", (e) => { if (current && !e.composedPath().includes(host)) close(); }, CAP);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, CAP);
 
-  const speak = (text, rate) => port?.postMessage({ type: "speak", text, rate: rate ?? current.rate });
+  const speak = (text, rate) => {
+    if (current?.paused) { current.paused = false; render(); } // 新的朗读：暂停状态归零
+    port?.postMessage({ type: "speak", text, rate: rate ?? current.rate });
+  };
 
   function scoreHtml(c) {
     if (c.rec === "recording") return `<div class="score"><span class="spin" style="border-color:#cf222e;border-right-color:transparent"></span> 录音中… 念完后按「⏹ 结束跟读」</div>`;
@@ -186,6 +189,7 @@
         <button class="btn play">🔊 朗读</button>
         <button class="btn rate ${c.rate === 0.75 ? "on" : ""}" data-r="0.75">0.75x</button>
         <button class="btn rate ${c.rate === 1 ? "on" : ""}" data-r="1">1x</button>
+        <button class="btn pause" title="${c.paused ? "继续" : "暂停"}">${c.paused ? "▶" : "⏸"}</button>
         <button class="btn stop">⏹</button>
         <button class="btn shadow ${recording ? "rec" : ""}">${recording ? "⏹ 结束跟读" : "🎙 跟读评分"}</button>
         <span class="muted">${esc(c.status)}</span>
@@ -288,7 +292,8 @@
   function bindCardEvents(card, c) {
     const on = (sel, fn) => card.querySelectorAll(sel).forEach((el) => (el.onclick = (e) => fn(el, e)));
     on(".play", () => speak(c.text));
-    on(".stop", () => port?.postMessage({ type: "stop" }));
+    on(".stop", () => { port?.postMessage({ type: "stop" }); if (c.paused) { c.paused = false; render(); } });
+    on(".pause", () => { c.paused = !c.paused; port?.postMessage({ type: c.paused ? "pause" : "resume" }); render(); });
     on(".x", close);
     on(".dbg-copy", async (el) => {
       const msg = card.querySelector(".dbg-msg");
@@ -372,7 +377,7 @@
 
   function newCardState(text) {
     return { text, rate: 1, translation: "", ipa: null, linking: [], words: [], sec: Object.fromEntries(SECTIONS.map((n) => [n, "loading"])),
-      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
+      status: "", error: "", offline: false, rx: { received: 0, ignored: 0, errors: 0, why: "" }, showWeak: true, paused: false, traceId: "", timeline: [], debug: false, rec: null, score: null, localData: null, localTranslation: "" };
   }
 
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
@@ -389,6 +394,10 @@
           if (m.offline) me.offline = true; else if (!me.error) me.error = m.message;
         } else applySection(me, m.name, m.data);
         if (allSectionsDone(me)) me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
+        break;
+      case "audio-ended":
+        if (!me.paused) return;
+        me.paused = false;
         break;
       case "speaking":
         me.status = m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
