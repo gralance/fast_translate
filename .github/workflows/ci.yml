@@ -8,17 +8,24 @@ on:
 permissions:
   contents: read
 
+# A newer push cancels the older run instead of queueing behind it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Lint + unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10  # never hang on a stalled cache restore or install
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
-          cache: npm
+          cache: npm  # caches only ~/.npm keyed by package-lock.json; npm ci still verifies integrity
       - run: npm ci
+        timeout-minutes: 5
       - run: npm test
       - name: Segmentation eval (offline, < 1 s)
         run: npm run eval:segment
@@ -26,6 +33,7 @@ jobs:
   smoke:
     name: Headless extension smoke test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,10 +44,12 @@ jobs:
       # Branded Chrome no longer loads unpacked extensions from the command line; Chrome for Testing does.
       - name: Install Chrome for Testing
         id: chrome
+        timeout-minutes: 5
         run: |
           out=$(npx -y @puppeteer/browsers install chrome@stable --install-deps --path "$RUNNER_TEMP/chrome" | tail -1)
           echo "path=${out#* }" >> "$GITHUB_OUTPUT"
       - name: Smoke test (stubbed translator, no API keys)
+        timeout-minutes: 3
         run: npm run e2e
         env:
           CHROME_PATH: ${{ steps.chrome.outputs.path }}
