@@ -11,7 +11,9 @@
     "e2e": "node tests/e2e/smoke.mjs",
     "lint": "eslint extension tests",
     "e2e:full": "node tests/e2e/run.mjs",
-    "vendor:opencc": "cp node_modules/opencc-js/dist/umd/cn2t.js extension/lib/vendor/opencc-cn2t.js"
+    "vendor:opencc": "cp node_modules/opencc-js/dist/umd/cn2t.js extension/lib/vendor/opencc-cn2t.js",
+    "eval:segment": "node bench/eval-segment.mjs",
+    "eval:translate": "node bench/eval-translate.mjs"
   },
   "repository": {
     "type": "git",

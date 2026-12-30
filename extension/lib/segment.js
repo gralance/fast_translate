@@ -7,7 +7,7 @@
 //  - 不以空白分词或 ASR 没标点的语言（日、中、韩、泰…）：
 //      (a) 停顿 ≥ PAUSE_MS 先切成「话段」（ASR 字幕没有标点，停顿是最可靠的句界）；韩语句末语尾（요/다/니다/까…）+ 短停顿也切
 //      (b) 每个话段用 Intl.Segmenter（sentence）依标点切句（人工字幕有 。！？）
-//      (c) 超过上限（约 3 秒或 40 字）再从最好的位置（逗号、最长停顿、靠近中间）切开；太短的碎片并回相邻句
+//      (c) 超过上限（无标点约 3 秒、有标点 5 秒，或 40 字）再从最好的位置（逗号、最长停顿、靠近中间）切开；太短的碎片并回相邻句
 //    接缝：两边是汉字 / 假名 / 泰文等不用空白的文字就直接相连；韩文、拉丁字母之间保留空白
 (function (g) {
   if (g.FTSegment) return;
@@ -17,7 +17,8 @@
 
   const PAUSE_MS = 700;       // 停顿超过这个就断句
   const KO_PAUSE_MS = 300;    // 韩语句末语尾后面只要有这么长的停顿就断句
-  const MAX_MS = 3000;        // 一句最长时间（超过就再切）
+  const MAX_MS = 3000;        // 一句最长时间（超过就再切）：没有标点的字幕（ASR）
+  const MAX_MS_PUNCT = 5000;  // 有句末标点的字幕：句界靠标点，上限放宽（bench/SEGMENT_EVAL.md：3 秒会把一般长度的句子切成两半）
   const MAX_CHARS = 40;       // 一句最多字数（不含空白）
   const MIN_CHARS = 4;        // 比这短的碎片并回相邻句
   const LINGER_MS = 1500;     // 句子显示到下一句开始，最多多留这么久
@@ -28,7 +29,7 @@
   const NOISE = /^[[(（［【♪].*[\])）］】♪]$|^♪+$/; // [Music]、［音楽］、♪…
   const SENT_END = /[。！？!?…．.]["'」』）)\]]*$/;
   const SOFT_BREAK = /[、，,；;：:]/;
-  const KO_FINAL = /(요|다|니다|까|죠|네|군요|세요)$/;
+  const KO_FINAL = /(요|다|니다|까|죠|네|군요|세요|줘|야|지|자|어|아)$/; // 존댓말 + 반말 종결어미
   const JA_PARTICLE_END = /[はがをにでともへやてね]$/; // 日文文节结尾的助词：后面接的不是平假名时是不错的切点
   const HIRAGANA = /^[\u3040-\u309f]/;
 
@@ -85,7 +86,8 @@
       text += sep + k.text;
     });
     const last = toks[toks.length - 1];
-    return { text, times, tokenStarts, endMs: Math.max(last.startMs, Math.min(last.endMs, nextStartMs)) };
+    const maxMs = /[。！？!?]|\.(\s|$)/.test(text) ? MAX_MS_PUNCT : MAX_MS;
+    return { text, times, tokenStarts, maxMs, endMs: Math.max(last.startMs, Math.min(last.endMs, nextStartMs)) };
   }
 
   /** 这条字幕轨的语速（每字毫秒）：ASR token 开始时间差 ÷ 字数 的中位数（停顿是少数，中位数不受影响） */
@@ -144,7 +146,7 @@
     return out.length ? out : [[0, text.length]];
   }
 
-  const tooLong = (run, a, b) => countChars(run.text.slice(a, b)) > MAX_CHARS || timeAt(run, b) - run.times[a] > MAX_MS;
+  const tooLong = (run, a, b) => countChars(run.text.slice(a, b)) > MAX_CHARS || timeAt(run, b) - run.times[a] > run.maxMs;
   const timeAt = (run, i) => (i < run.times.length ? run.times[i] : run.endMs);
 
   /** (c) 太长就找最好的切点：逗号类最优先，其次字间停顿最长，靠近中间；递回直到符合上限 */
@@ -249,7 +251,7 @@
   }
 
   const api = Object.freeze({ segmentCaptions, eventsFromJson3, usesUnspacedRules: (lang) => NO_SPACE_LANG.test(lang || ""),
-    LIMITS: Object.freeze({ PAUSE_MS, MAX_MS, MAX_CHARS, MIN_CHARS }) });
+    LIMITS: Object.freeze({ PAUSE_MS, MAX_MS, MAX_MS_PUNCT, MAX_CHARS, MIN_CHARS }) });
   g.FTSegment = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api; // eslint-disable-line no-undef -- Node（测试）
 })(typeof self !== "undefined" ? self : globalThis);
