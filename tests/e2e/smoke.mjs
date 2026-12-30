@@ -47,12 +47,16 @@ try {
   const clickBtn = () => page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector(".pause").click());
   const b0 = await btn(); await clickBtn(); const b1 = await btn(); await clickBtn(); const b2 = await btn();
   const pauseOk = b0 === "⏸" && b1 === "▶" && b2 === "⏸";
-  // vocab: collapsed by default as 生词（N）; opening it is remembered
-  const v0 = c.vocabOpen;
-  await page.evaluate(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector("details.vocab summary").click());
-  await page.waitForFunction(() => document.querySelector("fast-translate-root[data-ft-live]").shadowRoot.querySelector("details.vocab").open, { timeout: 2000 });
-  const saved = await sw.evaluate(async () => { for (let i = 0; i < 20 && !(await chrome.storage.local.get("vocabOpen")).vocabOpen; i++) await new Promise((r) => setTimeout(r, 50)); return (await chrome.storage.local.get("vocabOpen")).vocabOpen; });
-  const vocabOk = v0 === false && /生词（\d+）/.test(c.text) && saved === true;
+  // 连音 / 生词: expanded by default; clicking a header collapses it (shows a count) and the choice is remembered
+  const R = 'document.querySelector("fast-translate-root[data-ft-live]").shadowRoot';
+  const open0 = await page.evaluate(`[${R}.querySelector("details.link")?.open, ${R}.querySelector("details.vocab")?.open]`);
+  await page.evaluate(`${R}.querySelector("details.vocab summary").click()`);
+  await page.waitForFunction(`!${R}.querySelector("details.vocab").open`, { timeout: 2000 });
+  await page.evaluate(`${R}.querySelector("details.link summary").click()`);
+  await page.waitForFunction(`/▸/.test(${R}.querySelector("details.link summary").textContent)`, { timeout: 2000 });
+  const saved = await sw.evaluate(async () => { const g = () => chrome.storage.local.get(["vocabOpen", "linkOpen"]); for (let i = 0; i < 20; i++) { const x = await g(); if (x.vocabOpen === false && x.linkOpen === false) break; await new Promise((r) => setTimeout(r, 50)); } const x = await g(); return `${x.linkOpen},${x.vocabOpen}`; });
+  const vocabOk = open0.join() === "true,true" && /生词（\d+）/.test(c.text) && saved === "false,false";
+  const v0 = open0.join();
   // bilingual page on a ja/es/en/zh page: Chrome Translator is unavailable headless → local model with detected source language
   seenLangs.length = 0;
   await page.goto(`http://127.0.0.1:${port}/multi`, { waitUntil: "domcontentloaded" });
@@ -62,7 +66,7 @@ try {
   const langs = [...seenLangs].sort().join(",");
   const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja";
   ok = r.ok && !/超时/.test(c.err) && pauseOk && vocabOk && multiOk;
-  detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} | ${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} vocab closed=${v0 === false} remembered=${saved}`;
+  detail = `bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} | ${r.ms} ms tr="${(c.tr || "").slice(0, 20)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();
