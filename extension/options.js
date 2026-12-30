@@ -51,6 +51,9 @@ async function renderEngineStatus() {
   const chrome$ = diag.state;
   if (!st?.ok) { box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應"); return; }
   const chromeOk = chrome$ === "available"; // 需下載的模型要先在這裡按按鈕下載（使用者手勢），網頁上才能用
+  lastChromeState = chrome$;
+  $("dl").hidden = chromeOk; // 網頁裡已可用：不需要下載按鈕（擴充頁面的回報在某些 Chrome 上不準）
+  if (chromeOk) $("tmsg").textContent = "網頁中已可用 ✓";
   const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
   const model = FTEngine.LOCAL_MODELS[st.localModel];
   const line = (ok, text) => `<div>${ok ? "✅" : "⚪"} ${esc(text)}</div>`;
@@ -70,6 +73,7 @@ async function renderEngineStatus() {
   b.textContent = order.length ? "本地 App 未連線、也沒有 OpenAI API Key：翻譯將使用 Chrome 內建翻譯（品質較差）。請開啟課堂逐字稿 App，或在下方貼上 OpenAI 金鑰。"
     : "沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在下方貼上 OpenAI API Key。";
 }
+let lastChromeState = "unknown";
 $("recheck").onclick = renderEngineStatus;
 const STATUS_KEYS = ["localModel", "openaiKey", "openaiModel"];
 function fillForm(s) {
@@ -122,6 +126,7 @@ $("test").onclick = () => {
 };
 $("dl").onclick = async () => {
   const t = $("tmsg");
+  if (lastChromeState === "available") { t.textContent = "網頁中已可用 ✓，不需下載"; return; }
   if (!("Translator" in self)) { t.textContent = "此頁面沒有 Translator API；翻譯在網頁裡執行，請看上方診斷。"; return; }
   const avail = await FTEngine.builtinAvailability("en");
   const plan = FTEngine.builtinPlan(avail, true);
