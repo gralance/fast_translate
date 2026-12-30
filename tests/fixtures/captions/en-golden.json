@@ -1,0 +1,46 @@
+{
+ "en-asr": [
+  {
+   "text": "so today we are going to talk about how plants make food from sunlight and why that matters",
+   "startMs": 0,
+   "endMs": 6660
+  },
+  {
+   "text": "for everyone on earth it is a process called photosynthesis and it happens",
+   "startMs": 6660,
+   "endMs": 12720
+  },
+  {
+   "text": "mostly in the leaves now the interesting part is that the plant uses water and carbon dioxide and it releases oxygen as a by-product which is what we",
+   "startMs": 12720,
+   "endMs": 22480
+  },
+  {
+   "text": "breathe let's look at the first step in a little more detail okay",
+   "startMs": 22480,
+   "endMs": 26640
+  }
+ ],
+ "en-manual": [
+  {
+   "text": "So today we're going to talk about how plants make food from sunlight.",
+   "startMs": 0,
+   "endMs": 6610
+  },
+  {
+   "text": "It's a process called photosynthesis, and it happens mostly in the leaves.",
+   "startMs": 6610,
+   "endMs": 14580
+  },
+  {
+   "text": "Now, the interesting part is that the plant uses water and carbon dioxide, and releases oxygen.",
+   "startMs": 14580,
+   "endMs": 23440
+  },
+  {
+   "text": "Let's look at the first step.",
+   "startMs": 23440,
+   "endMs": 26050
+  }
+ ]
+}

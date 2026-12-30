@@ -1,5 +1,5 @@
 // FastTranslate YouTube 双语字幕（进阶版）
-// 取得播放器下载的整份英文字幕 → 合并成完整句子 → 先整份翻译 → 播放时同步显示「英文整句 + 繁中」
+// 取得播放器下载的整份字幕（任何语言）→ lib/segment.js 合并成完整句子 → 先整份翻译 → 播放时同步显示「英文整句 + 繁中」
 (() => {
   if (window.__ftYt) return;
   window.__ftYt = true;
@@ -12,21 +12,8 @@
   const st = { vid: null, key: null, sents: [], zh: [], lang: "" };
   const vidNow = () => new URL(location.href).searchParams.get("v") || (location.pathname.match(/\/shorts\/([\w-]+)/) || [])[1] || null;
 
-  // ---------- 解析字幕 ----------
-  function tokensJson3(data) {
-    const toks = [];
-    for (const ev of data.events || []) {
-      if (!ev.segs) continue;
-      const line = ev.segs.length === 1 && !ev.segs[0].tOffsetMs; // 人工字幕：一个事件一整行
-      for (const sg of ev.segs) {
-        const text = (sg.utf8 || "").replace(/\n/g, " ");
-        if (!text.trim()) continue;
-        toks.push({ t: (ev.tStartMs || 0) + (sg.tOffsetMs || 0), end: (ev.tStartMs || 0) + (ev.dDurationMs || 0), text: text.trim(), line });
-      }
-    }
-    return toks;
-  }
-  function tokensXml(xml) {
+  // ---------- 解析字幕（json3 / XML → 事件；断句交给 lib/segment.js 的纯函数） ----------
+  function eventsXml(xml) {
     const doc = new DOMParser().parseFromString(xml, "text/xml");
     const toks = [];
     for (const p of doc.querySelectorAll("p, text")) {
@@ -34,42 +21,13 @@
       const t0 = isSrv1 ? +p.getAttribute("start") * 1000 : +p.getAttribute("t");
       const d = isSrv1 ? +p.getAttribute("dur") * 1000 : +p.getAttribute("d");
       const ss = p.querySelectorAll("s");
-      if (ss.length) for (const s of ss) { const tx = s.textContent.trim(); if (tx) toks.push({ t: t0 + +(s.getAttribute("t") || 0), end: t0 + d, text: tx }); }
-      else { const tx = p.textContent.replace(/\s+/g, " ").trim(); if (tx) toks.push({ t: t0, end: t0 + d, text: tx, line: true }); }
+      if (ss.length) for (const s of ss) { const tx = s.textContent.trim(); if (tx) toks.push({ startMs: t0 + +(s.getAttribute("t") || 0), endMs: t0 + d, text: tx }); }
+      else { const tx = p.textContent.replace(/\s+/g, " ").trim(); if (tx) toks.push({ startMs: t0, endMs: t0 + d, text: tx, line: true }); }
     }
     return toks;
   }
-  // 不用 innerHTML（YouTube 启用 Trusted Types）：手动解 HTML 实体
-  const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-  const decode = (s) => s.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (m, e) =>
-    e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m);
-
-  // 把字词串合并成句子：句末标点、长停顿或过长时断句
-  function sentences(toks) {
-    toks = toks.filter((k) => !/^[\[(♪].*[\])♪]$|^♪+$/.test(k.text)).sort((a, b) => a.t - b.t); // 去掉 [Music]、♪ 等
-    const out = [];
-    let cur = [];
-    const words = () => cur.reduce((n, k) => n + k.text.split(" ").length, 0);
-    const push = (end) => {
-      if (!cur.length) return;
-      const text = decode(cur.map((k) => k.text).join(" ")).replace(/\s+/g, " ").replace(/\s+([,.?!;:])/g, "$1").trim();
-      if (text && !/^\[.*\]$/.test(text)) out.push({ start: cur[0].t, end, text });
-      cur = [];
-    };
-    for (let i = 0; i < toks.length; i++) {
-      const k = toks[i], nx = toks[i + 1];
-      cur.push(k);
-      // 人工字幕整行：停顿 = 下一行开始 − 这行结束；ASR 逐字：用字与字的开始时间差
-      const gap = nx ? (k.line ? nx.t - k.end : nx.t - k.t) : Infinity;
-      const n = words();
-      const endP = /[.?!…]["')\]]?$/.test(k.text);
-      if (!nx || (endP && n >= 3) || gap > 1800 || (n >= 18 && (/[,;:]$/.test(k.text) || gap > 700)) || (n >= 12 && !k.line && gap > 900) || n >= 28)
-        push(nx ? Math.min(nx.t, Math.max(k.end, k.t + 400)) : k.end);
-    }
-    // 句子之间不留空档：显示到下一句开始（最多延后 1.5 秒）
-    for (let i = 0; i < out.length - 1; i++) out[i].end = Math.max(out[i].end, Math.min(out[i + 1].start, out[i].end + 1500));
-    return out;
-  }
+  const parseEvents = (body) => (body.trim().startsWith("{") ? FTSegment.eventsFromJson3(JSON.parse(body)) : eventsXml(body));
+  const isChineseTrack = (lang) => /^(zh|yue)/i.test(lang);
 
   // ---------- 接收字幕档 ----------
   window.addEventListener("message", (e) => {
@@ -80,16 +38,21 @@
     if (v && v !== vidNow()) return;
     const key = `${v}|${lang}|${u.searchParams.get("kind") || ""}|${tlang || ""}`;
     if (key === st.key) return;
-    // 以空白分词的语言（英、西、法、德……）都翻成繁中；中文轨不用翻；日/韩/泰等断句规则不适用，显示原生字幕
-    if (tlang || !lang || /^(zh|yue|ja|ko|th|lo|km|my)/i.test(lang)) { reset(v); st.key = key; return; }
-    let toks = [];
-    try { toks = body.trim().startsWith("{") ? tokensJson3(JSON.parse(body)) : tokensXml(body); } catch (err) { console.warn("[ft:yt] 字幕解析失败", err); return; }
-    if (!toks.length) return;
+    // YouTube 自动翻译的轨（tlang）不再翻一次；其余语言都断句 + 翻成繁中（中文轨只转台湾用语）
+    if (tlang || !lang) { reset(v); st.key = key; return; }
+    const traceId = FTTrace.newId("yt");
+    let sents;
+    try { sents = FTSegment.segmentCaptions(parseEvents(body), lang); }
+    catch (err) { // 任何错误：不接管，播放器照常显示原生字幕
+      FTTrace.error("yt", traceId, "caption segmentation failed, showing native captions", err);
+      reset(v); st.key = key; return;
+    }
+    if (!sents.length) return;
     reset(v);
     st.key = key; st.lang = lang;
-    st.sents = sentences(toks);
-    st.zh = new Array(st.sents.length).fill(null);
-    console.log(`[ft:yt] 字幕 ${lang}：${toks.length} 词 → ${st.sents.length} 句`);
+    st.sents = sents;
+    st.zh = new Array(sents.length).fill(null);
+    FTTrace.step("yt", traceId, "captions segmented", { lang, sentences: sents.length });
     translateAll(key);
   });
   window.postMessage({ __ftTTReplay: true }, location.origin);
@@ -98,8 +61,8 @@
     const v = video();
     const t = (v?.currentTime || 0) * 1000;
     const order = st.sents.map((s, i) => i).sort((a, b) => {
-      const da = st.sents[a].start >= t - 5000 ? st.sents[a].start - t : 1e12 + t - st.sents[a].start;
-      const db = st.sents[b].start >= t - 5000 ? st.sents[b].start - t : 1e12 + t - st.sents[b].start;
+      const da = st.sents[a].startMs >= t - 5000 ? st.sents[a].startMs - t : 1e12 + t - st.sents[a].startMs;
+      const db = st.sents[b].startMs >= t - 5000 ? st.sents[b].startMs - t : 1e12 + t - st.sents[b].startMs;
       return da - db;
     });
     const title = document.title.replace(/ - YouTube$/, "");
@@ -107,11 +70,19 @@
       if (st.key !== key) return;
       const ids = order.slice(i, i + 10).sort((a, b) => a - b);
       try {
-        const out = await FTBi.translate(ids.map((j) => st.sents[j].text), { context: `YouTube 影片字幕，标题：${title}` });
+        const texts = ids.map((j) => st.sents[j].text);
+        const out = isChineseTrack(st.lang) ? await toTaiwanOnly(texts) : await FTBi.translate(texts, { context: `YouTube 影片字幕，标题：${title}` });
         if (st.key !== key) return;
         ids.forEach((j, k) => (st.zh[j] = out[k] || ""));
       } catch (e) { console.warn("[ft:yt] 字幕翻译失败", e); showError(e.message); return; }
     }
+  }
+
+  // 中文字幕轨：不翻译，只转台湾用语（转换在 background；设定关闭时原样回传）
+  async function toTaiwanOnly(texts) {
+    const r = await chrome.runtime.sendMessage({ type: "zh-tw", texts });
+    if (!r?.ok) throw new Error(r?.error || "繁体转换失败");
+    return r.out;
   }
 
   function reset(v) {
@@ -151,8 +122,8 @@
 
   function find(t) {
     const a = st.sents; let lo = 0, hi = a.length - 1, ans = -1;
-    while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].start <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
-    return ans >= 0 && t < a[ans].end ? ans : -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].startMs <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+    return ans >= 0 && t < a[ans].endMs ? ans : -1;
   }
 
   // 每 120 ms：换影片就重置；字幕开着时更新位置、大小与目前句子
@@ -182,7 +153,7 @@
     if (key === st.last) return;
     st.last = key;
     const [en, zh, er] = b.querySelectorAll("span");
-    en.textContent = i >= 0 ? st.sents[i].text : "";
+    en.textContent = i >= 0 && !isChineseTrack(st.lang) ? st.sents[i].text : ""; // 中文轨只显示一行（转换后的繁中）
     zh.textContent = i >= 0 ? (st.zh[i] ?? "…") : "";
     er.textContent = errMsg;
     en.parentElement.hidden = !en.textContent;

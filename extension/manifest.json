@@ -53,8 +53,10 @@
         "https://m.youtube.com/*"
       ],
       "js": [
+        "lib/trace.js",
         "lib/lang.js",
         "lib/bitrans.js",
+        "lib/segment.js",
         "yt.js"
       ],
       "run_at": "document_start"
