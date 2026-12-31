@@ -25,110 +25,124 @@ export async function start404(port) {
   return srv;
 }
 
+async function installOldVersion(ctx) {
+  const { browser, ext, ref, appPort, logs, pageUrl, shotDir } = ctx;
+  ctx.step = "install old version";
+  L.exportExtension(ext, ref);
+  L.patchForTest(ext, appPort);
+  const { id, sw } = await L.install(browser, ext, logs);
+  Object.assign(ctx, { id, oldSw: sw });
+  const opt = await browser.newPage();
+  await opt.goto(`chrome-extension://${id}/options.html`, { waitUntil: "load" });
+  await opt.evaluate(() =>
+    chrome.storage.local.set({
+      provider: "openai",
+      openaiKey: "sk-test-fake-key-0000",
+      trEngine: "local-7b",
+      anthropicKey: "sk-ant-old",
+      googleKey: "AIza-old",
+    }),
+  );
+  await opt.close();
+  ctx.step = "open page on old version";
+  ctx.page = await browser.newPage();
+  await ctx.page.goto(pageUrl, { waitUntil: "load" });
+  await L.waitReady(ctx.page).catch(() => {});
+  await ctx.page.bringToFront();
+  await L.dragSelect(ctx.page, "p", 0, 12);
+  await L.sleep(600);
+  await L.altT(sw).catch(() => {});
+  await L.sleep(4000);
+  await ctx.page.screenshot({ path: path.join(shotDir, `${ref}-old.png`) });
+}
+
+async function upgradeInPlace(ctx) {
+  const { browser, ext, ref, appPort, logs, id, oldSw, add } = ctx;
+  const oldVer = await oldSw.evaluate(() => chrome.runtime.getManifest().version);
+  ctx.step = "install HEAD over it";
+  L.exportExtension(ext, null);
+  L.patchForTest(ext, appPort);
+  await browser.installExtension(ext);
+  ctx.sw = await L.attachSw(browser, id, logs, 15000, oldSw.target);
+  await L.sleep(1500);
+  const newVer = await ctx.sw.evaluate(() => chrome.runtime.getManifest().version);
+  const st = await ctx.sw.evaluate(() => chrome.storage.local.get(null));
+  const keyKept = st.openaiKey === "sk-test-fake-key-0000";
+  add(
+    "reloaded in place, settings kept",
+    (newVer !== oldVer || ref === "HEAD") && keyKept,
+    `${oldVer} → ${newVer}, key kept=${keyKept}`,
+  );
+  const gone = ["provider", "trEngine", "anthropicKey", "googleKey"].filter((k) => k in st);
+  add(
+    "settings migrated (local-7b → 7b, removed providers deleted)",
+    st.localModel === "7b" && !gone.length,
+    `localModel=${st.localModel} left=[${gone}]`,
+  );
+}
+
+async function checkOpenTab(ctx) {
+  const { page, ref, shotDir, add } = ctx;
+  ctx.step = "card in already-open tab";
+  await page.bringToFront();
+  const sel = await L.dragSelect(page, "p", 1, 12);
+  const t0 = Date.now();
+  const dotOk = await L.clickDot(page);
+  const r = dotOk
+    ? await L.waitCard(page, (c) => c.visible && c.spinners === 0, 17000, t0)
+    : { ok: false, card: {}, ms: 0 };
+  await page.screenshot({ path: path.join(shotDir, `${ref}-open-tab.png`) });
+  add(
+    "already-open tab: dot shown",
+    dotOk,
+    `sel ${sel.length} chars; ${JSON.stringify(await L.dotState(page))}`,
+  );
+  add("already-open tab: card finished (no spinner) with IPA", r.ok && !!r.card.ipa, summarize(r));
+}
+
+const translatedOrClearError = (c) =>
+  (L.cjkCount(c.tr) >= 4 ||
+    /課堂逐字稿|App|API|Key|Chrome/i.test(c.err) ||
+    /正在下載 Chrome 翻譯模型/.test(c.text || "")) &&
+  !/超时/.test(c.err);
+
+async function checkFreshTab(ctx) {
+  const { browser, pageUrl, sw, ref, shotDir, add } = ctx;
+  ctx.step = "card in fresh tab";
+  const p2 = await browser.newPage();
+  await p2.goto(pageUrl, { waitUntil: "load" });
+  await L.waitReady(p2);
+  await p2.bringToFront();
+  await L.dragSelect(p2, "p", 2, 12);
+  const t0 = Date.now();
+  await L.altT(sw);
+  const r = await L.waitCard(p2, (c) => c.visible && c.spinners === 0, 17000, t0);
+  await p2.screenshot({ path: path.join(shotDir, `${ref}-fresh-tab.png`) });
+  add("fresh tab: IPA (dictionary) within 17 s", r.ok && !!r.card.ipa, summarize(r));
+  add(
+    "fresh tab: translation or clear error, no 〔诊断〕 timeout",
+    r.ok && translatedOrClearError(r.card),
+    `tr=${r.card.tr} err=${r.card.err}`,
+  );
+}
+
 export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results }) {
   const tag = `upgrade ${ref}→HEAD`;
-  const logs = [];
   const udd = L.tmpDir("ft-e2e-prof-");
   const ext = L.tmpDir("ft-e2e-ext-");
-  const browser = await L.launch(udd);
-  let step = "start";
   const add = (name, ok, detail) => results.push({ name: `${tag}: ${name}`, ok, detail });
+  const ctx = { ref, appPort, pageUrl, shotDir, ext, add, logs: [], step: "start" };
+  ctx.browser = await L.launch(udd);
   try {
-    step = "L.exportExtension(ext, ref);";
-    L.exportExtension(ext, ref);
-    L.patchForTest(ext, appPort);
-    const { id, sw: oldSw } = await L.install(browser, ext, logs);
-    step = "const opt = await";
-    const opt = await browser.newPage();
-    await opt.goto(`chrome-extension://${id}/options.html`, { waitUntil: "load" });
-    await opt.evaluate(() =>
-      chrome.storage.local.set({
-        provider: "openai",
-        openaiKey: "sk-test-fake-key-0000",
-        trEngine: "local-7b",
-        anthropicKey: "sk-ant-old",
-        googleKey: "AIza-old",
-      }),
-    );
-    await opt.close();
-    const page = await browser.newPage();
-    step = "await page.goto(pageUrl";
-    await page.goto(pageUrl, { waitUntil: "load" });
-    await L.waitReady(page).catch(() => {});
-    await page.bringToFront();
-    await L.dragSelect(page, "p", 0, 12);
-    await L.sleep(600);
-    await L.altT(oldSw).catch(() => {});
-    await L.sleep(4000);
-    await page.screenshot({ path: path.join(shotDir, `${ref}-old.png`) });
-    const oldVer = await oldSw.evaluate(() => chrome.runtime.getManifest().version);
-
-    step = "L.exportExtension(ext, null);";
-    L.exportExtension(ext, null);
-    L.patchForTest(ext, appPort);
-    const oldTarget = oldSw.target;
-    await browser.installExtension(ext);
-    step = "const sw = await L.attachSw";
-    const sw = await L.attachSw(browser, id, logs, 15000, oldTarget);
-    await L.sleep(1500);
-    const newVer = await sw.evaluate(() => chrome.runtime.getManifest().version);
-    const keyKept =
-      (await sw.evaluate(() => chrome.storage.local.get("openaiKey"))).openaiKey === "sk-test-fake-key-0000";
-    add(
-      "reloaded in place, settings kept",
-      (newVer !== oldVer || ref === "HEAD") && keyKept,
-      `${oldVer} → ${newVer}, key kept=${keyKept}`,
-    );
-    const st = await sw.evaluate(() => chrome.storage.local.get(null));
-    const gone = ["provider", "trEngine", "anthropicKey", "googleKey"].filter((k) => k in st);
-    add(
-      "settings migrated (local-7b → 7b, removed providers deleted)",
-      st.localModel === "7b" && !gone.length,
-      `localModel=${st.localModel} left=[${gone}]`,
-    );
-
-    await page.bringToFront();
-    step = "let sel = await";
-    let sel = await L.dragSelect(page, "p", 1, 12);
-    let t0 = Date.now();
-    const dotOk = await L.clickDot(page);
-    let r = dotOk
-      ? await L.waitCard(page, (c) => c.visible && c.spinners === 0, 17000, t0)
-      : { ok: false, card: {}, ms: 0 };
-    await page.screenshot({ path: path.join(shotDir, `${ref}-open-tab.png`) });
-    add(
-      "already-open tab: dot shown",
-      dotOk,
-      `sel ${sel.length} chars; ${JSON.stringify(await L.dotState(page))}`,
-    );
-    add("already-open tab: card finished (no spinner) with IPA", r.ok && !!r.card.ipa, summarize(r));
-
-    step = "const p2 =";
-    const p2 = await browser.newPage();
-    await p2.goto(pageUrl, { waitUntil: "load" });
-    await L.waitReady(p2);
-    await p2.bringToFront();
-    sel = await L.dragSelect(p2, "p", 2, 12);
-    t0 = Date.now();
-    await L.altT(sw);
-    r = await L.waitCard(p2, (c) => c.visible && c.spinners === 0, 17000, t0);
-    await p2.screenshot({ path: path.join(shotDir, `${ref}-fresh-tab.png`) });
-    const c = r.card;
-    add("fresh tab: IPA (dictionary) within 17 s", r.ok && !!c.ipa, summarize(r));
-    add(
-      "fresh tab: translation or clear error, no 〔诊断〕 timeout",
-      r.ok &&
-        (L.cjkCount(c.tr) >= 4 ||
-          /課堂逐字稿|App|API|Key|Chrome/i.test(c.err) ||
-          /正在下載 Chrome 翻譯模型/.test(c.text || "")) &&
-        !/超时/.test(c.err),
-      `tr=${c.tr} err=${c.err}`,
-    );
+    await installOldVersion(ctx);
+    await upgradeInPlace(ctx);
+    await checkOpenTab(ctx);
+    await checkFreshTab(ctx);
   } catch (e) {
-    add("ran without exception", false, step + ": " + e.stack.split("\n").slice(0, 3).join(" | "));
+    add("ran without exception", false, ctx.step + ": " + e.stack.split("\n").slice(0, 3).join(" | "));
   } finally {
-    fs.writeFileSync(path.join(shotDir, `${ref}-logs.txt`), logs.join("\n"));
-    await browser.close().catch(() => {});
+    fs.writeFileSync(path.join(shotDir, `${ref}-logs.txt`), ctx.logs.join("\n"));
+    await ctx.browser.close().catch(() => {});
     fs.rmSync(udd, { recursive: true, force: true });
     fs.rmSync(ext, { recursive: true, force: true });
   }

@@ -122,55 +122,40 @@ export async function waitReady(page, timeout = 10000) {
   await page.waitForSelector("html[data-ft-ready]", { timeout });
 }
 
+function selectionPoints(sel, idx, nWords) {
+  const el = [...document.querySelectorAll(sel)].filter((e) => e.innerText.trim().split(/\s+/).length >= 8)[
+    idx
+  ];
+  if (!el) return null;
+  getSelection().removeAllRanges();
+  el.scrollIntoView({ block: "center" });
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  const inLink = (n) => n.parentElement.closest("a,sup");
+  const startNode = nodes.find((n) => !inLink(n) && /[A-Za-z]{2}/.test(n.textContent));
+  const si = startNode.textContent.search(/[A-Za-z]/);
+  const wordEnds = nodes
+    .slice(nodes.indexOf(startNode))
+    .flatMap((n) =>
+      [...n.textContent.matchAll(/[A-Za-z]+/g)]
+        .filter((m) => n !== startNode || m.index >= si)
+        .map((m) => ({ node: n, end: m.index + m[0].length, linked: !!inLink(n) })),
+    );
+  const free = (w) => !w.linked;
+  const last = wordEnds.slice(nWords - 1).find(free) || wordEnds.filter(free).at(-1);
+  const pt = (node, off, end) => {
+    const r = document.createRange();
+    r.setStart(node, end ? off - 1 : off);
+    r.setEnd(node, end ? off : off + 1);
+    const b = r.getBoundingClientRect();
+    return { x: end ? b.right - 1 : b.left + 1, y: b.top + b.height / 2 };
+  };
+  return { a: pt(startNode, si, false), b: pt(last.node, last.end, true) };
+}
+
 export async function dragSelect(page, sel, idx = 0, nWords = 24) {
-  const pts = await page.evaluate(
-    (sel, idx, nWords) => {
-      const el = [...document.querySelectorAll(sel)].filter(
-        (e) => e.innerText.trim().split(/\s+/).length >= 8,
-      )[idx];
-      if (!el) return null;
-      getSelection().removeAllRanges();
-      el.scrollIntoView({ block: "center" });
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const nodes = [];
-      while (walker.nextNode()) nodes.push(walker.currentNode);
-      const inLink = (n) => n.parentElement.closest("a,sup");
-      const startNode = nodes.find((n) => !inLink(n) && /[A-Za-z]{2}/.test(n.textContent));
-      const si = startNode.textContent.search(/[A-Za-z]/);
-      let count = 0,
-        endNode = null,
-        ei = 0,
-        done = false;
-      for (const n of nodes.slice(nodes.indexOf(startNode))) {
-        const re = /[A-Za-z]+/g;
-        re.lastIndex = n === startNode ? si : 0;
-        let m;
-        while ((m = re.exec(n.textContent))) {
-          count++;
-          if (!inLink(n)) {
-            endNode = n;
-            ei = m.index + m[0].length;
-            if (count >= nWords) {
-              done = true;
-              break;
-            }
-          }
-        }
-        if (done) break;
-      }
-      const pt = (node, off, end) => {
-        const r = document.createRange();
-        r.setStart(node, end ? off - 1 : off);
-        r.setEnd(node, end ? off : off + 1);
-        const b = r.getBoundingClientRect();
-        return { x: end ? b.right - 1 : b.left + 1, y: b.top + b.height / 2 };
-      };
-      return { a: pt(startNode, si, false), b: pt(endNode, ei, true) };
-    },
-    sel,
-    idx,
-    nWords,
-  );
+  const pts = await page.evaluate(selectionPoints, sel, idx, nWords);
   if (!pts) throw new Error(`no element ${sel}[${idx}]`);
   await page.mouse.move(pts.a.x, pts.a.y);
   await page.mouse.down();

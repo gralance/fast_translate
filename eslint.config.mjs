@@ -38,7 +38,17 @@ const shared = {
 
 export default [
   js.configs.recommended,
-  { rules: { "no-empty": ["error", { allowEmptyCatch: true }] } },
+  {
+    rules: {
+      "no-empty": ["error", { allowEmptyCatch: true }],
+      "max-lines-per-function": [
+        "error",
+        { max: 50, skipBlankLines: true, skipComments: true, IIFEs: false },
+      ],
+      complexity: ["error", 15],
+      "max-depth": ["error", 4],
+    },
+  },
   { ignores: ["extension/lib/pdfjs/**", "extension/lib/vendor/**", "node_modules/**", "bench/**"] },
   {
     files: ["extension/**/*.js"],

@@ -72,14 +72,17 @@ async function startApp() {
   const t0 = Date.now();
   while (Date.now() - t0 < 90000) {
     try {
-      const r = await fetch(`http://127.0.0.1:${appBase}/api/ext/translate`, {
+      const r = await fetch(`http://127.0.0.1:${appBase}/v1/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: "Good morning, everyone.", model: LOCAL_MODEL }),
+        body: JSON.stringify({
+          model: LOCAL_MODEL,
+          messages: [{ role: "user", content: "Good morning, everyone." }],
+        }),
       });
       if (r.ok) {
-        const j = await r.json();
-        if (L.cjkCount(j.text) >= 2) return { ok: true, ms: Date.now() - t0, sample: j.text };
+        const text = (await r.json()).choices?.[0]?.message?.content || "";
+        if (L.cjkCount(text) >= 2) return { ok: true, ms: Date.now() - t0, sample: text };
       }
     } catch {}
     await L.sleep(500);
@@ -399,21 +402,21 @@ try {
       ["openai mp3", { ttsEngine: "openai", openaiKey: "sk-e2e-fake", openaiTtsModel: "gpt-4o-mini-tts" }],
       ["system", { ttsEngine: "system" }],
     ];
-    for (const [label, tts] of TTS)
-      for (const prefetchAudio of [true, false]) {
-        await configure({ ...tts, prefetchAudio }, appBase);
-        const name = `tts ${label}, prefetchAudio ${prefetchAudio ? "on" : "off"}`;
-        const r = await openCard({
-          pageKey: "local",
-          via: prefetchAudio ? "dot" : "alt-t",
-          idx: nextLocal(),
-          words: 10 + (localIdx % 7),
-          pred: (c) => hasTr(c) && settled(c),
-          timeout: 8000,
-        });
-        if (!r.ok) await shot(page, name);
-        add(`${name}: translation + IPA in card`, r.ok && !!r.card.ipa, r.why || summarize(r));
-      }
+    const ttsCases = TTS.flatMap(([label, tts]) => [true, false].map((p) => [label, tts, p]));
+    for (const [label, tts, prefetchAudio] of ttsCases) {
+      await configure({ ...tts, prefetchAudio }, appBase);
+      const name = `tts ${label}, prefetchAudio ${prefetchAudio ? "on" : "off"}`;
+      const r = await openCard({
+        pageKey: "local",
+        via: prefetchAudio ? "dot" : "alt-t",
+        idx: nextLocal(),
+        words: 10 + (localIdx % 7),
+        pred: (c) => hasTr(c) && settled(c),
+        timeout: 8000,
+      });
+      if (!r.ok) await shot(page, name);
+      add(`${name}: translation + IPA in card`, r.ok && !!r.card.ipa, r.why || summarize(r));
+    }
 
     await configure(
       {
