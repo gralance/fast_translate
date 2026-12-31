@@ -11,58 +11,65 @@
     return cjk >= 4;
   }
 
+  function pickBatch(items, maxItems, maxChars) {
+    const sorted = [...items].sort((a, b) => a.prio - b.prio || b.seq - a.seq);
+    const batch = [];
+    let chars = 0;
+    for (const it of sorted) {
+      if (batch.length >= maxItems) break;
+      if (batch.length && chars + it.text.length > maxChars) continue;
+      batch.push(it);
+      chars += it.text.length;
+    }
+    return batch;
+  }
+
+  function runWithTimeout(run, batch, timeoutMs) {
+    let timer;
+    const timeout = new Promise((_, rej) => {
+      timer = setTimeout(() => rej(new Error(`batch timed out after ${timeoutMs} ms`)), timeoutMs);
+    });
+    return Promise.race([Promise.resolve().then(() => run(batch)), timeout]).finally(() =>
+      clearTimeout(timer),
+    );
+  }
+
   function createQueue({ run, concurrency = 3, maxItems = 8, maxChars = 2400, timeoutMs = 30000 }) {
     const pending = new Map();
-    let seq = 0,
-      active = 0;
+    let seq = 0;
+    let active = 0;
 
     function add(key, text, prio = 1) {
       const it = pending.get(key);
       if (it) it.prio = prio;
       else pending.set(key, { key, text, prio, seq: seq++ });
     }
-    const drop = (key) => pending.delete(key);
-    const has = (key) => pending.has(key);
 
     function takeBatch() {
-      const sorted = [...pending.values()].sort((a, b) => a.prio - b.prio || b.seq - a.seq);
-      const batch = [];
-      let chars = 0;
-      for (const it of sorted) {
-        if (batch.length >= maxItems) break;
-        if (batch.length && chars + it.text.length > maxChars) continue;
-        batch.push(it);
-        chars += it.text.length;
-      }
+      const batch = pickBatch(pending.values(), maxItems, maxChars);
       for (const it of batch) pending.delete(it.key);
       return batch;
     }
 
     function pump() {
       while (active < concurrency && pending.size) {
-        const batch = takeBatch();
         active++;
-        let timer;
-        const timeout = new Promise((_, rej) => {
-          timer = setTimeout(() => rej(new Error(`batch timed out after ${timeoutMs} ms`)), timeoutMs);
-        });
-        Promise.race([Promise.resolve().then(() => run(batch)), timeout])
+        runWithTimeout(run, takeBatch(), timeoutMs)
           .catch((e) => console.warn("[ft:biqueue] batch failed", e))
           .finally(() => {
-            clearTimeout(timer);
             active--;
             pump();
           });
       }
     }
-    const clear = () => pending.clear();
+
     return {
       add,
-      drop,
-      has,
+      drop: (key) => pending.delete(key),
+      has: (key) => pending.has(key),
       pump,
       takeBatch,
-      clear,
+      clear: () => pending.clear(),
       get size() {
         return pending.size;
       },

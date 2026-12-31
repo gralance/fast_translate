@@ -52,6 +52,42 @@ const fromSelf = (sender) => sender?.id === chrome.runtime.id;
 const fromExtPage = (sender) => fromSelf(sender) && String(sender.url || "").startsWith(EXT_ORIGIN);
 const PRIVILEGED = new Set(["backup-now", "backup-restore", "ft-self-heal", "ft-custom-test"]);
 
+const replyBiTranslate = (msg, reply) => {
+  biTranslate(msg.texts, msg.context, msg.langs).then(
+    (r) => reply({ ok: true, ...r }),
+    (e) => reply({ ok: false, error: errText(e), noEngine: !!e.noEngine }),
+  );
+  return true;
+};
+
+const toTaiwan = (msg) =>
+  getSettings().then((s) => (msg.force ? FTZh.toTaiwanDeep(msg.texts) : FTZh.localizeZh(msg.texts, s)));
+
+const same = (v) => v;
+
+const messageHandlers = {
+  "backup-now": (msg, sender, reply) => replyWith(FTBackup.run(), reply, (stamp) => ({ stamp })),
+  "backup-restore": (msg, sender, reply) =>
+    replyWith(FTBackup.restore(msg.data).then(migrateSettings), reply, () => ({})),
+  "bi-translate": (msg, sender, reply) => replyBiTranslate(msg, reply),
+  "zh-tw": (msg, sender, reply) => replyWith(toTaiwan(msg), reply, (out) => ({ out })),
+  "ft-engine-status": (msg, sender, reply) => replyWith(engineStatus(), reply, same),
+  "ft-custom-test": (msg, sender, reply) => replyWith(testCustomEndpoint(msg), reply, same),
+  "ft-prefetch": (msg) => {
+    handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e)));
+  },
+  "ft-prefetch-cancel": (msg) => cancelPrefetch(msg.text),
+  "ft-warm": () => warmUp(),
+  "ft-page-toggle": (msg, sender, reply) =>
+    replyWith(toggleBilingualPage(sender.tab), reply, (on) => ({ on: !!on })),
+  "ft-diag": (msg, sender, reply) => reply(diagnostics()),
+  "ft-trace": (msg) => FTTrace.record(msg.ev),
+  "ft-audio-ended": () => notifyAudioEnded(),
+  "ft-debug-report": (msg, sender, reply) =>
+    replyWith(debugReport(msg.card), reply, (report) => ({ report })),
+  "ft-self-heal": (msg, sender, reply) => replyWith(selfHeal("manual"), reply, same),
+};
+
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!fromSelf(sender)) return;
   if (PRIVILEGED.has(msg?.type) && !fromExtPage(sender)) {
@@ -59,52 +95,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     reply({ ok: false, error: "not allowed" });
     return;
   }
-  switch (msg?.type) {
-    case "backup-now":
-      return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
-    case "backup-restore":
-      return replyWith(FTBackup.restore(msg.data).then(migrateSettings), reply, () => ({}));
-    case "bi-translate":
-      biTranslate(msg.texts, msg.context, msg.langs).then(
-        (r) => reply({ ok: true, ...r }),
-        (e) => reply({ ok: false, error: errText(e), noEngine: !!e.noEngine }),
-      );
-      return true;
-    case "zh-tw":
-      return replyWith(
-        getSettings().then((s) => (msg.force ? FTZh.toTaiwanDeep(msg.texts) : FTZh.localizeZh(msg.texts, s))),
-        reply,
-        (out) => ({ out }),
-      );
-    case "ft-engine-status":
-      return replyWith(engineStatus(), reply, (st) => st);
-    case "ft-custom-test":
-      return replyWith(testCustomEndpoint(msg), reply, (r) => r);
-    case "ft-prefetch":
-      handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e)));
-      return;
-    case "ft-prefetch-cancel":
-      cancelPrefetch(msg.text);
-      return;
-    case "ft-warm":
-      warmUp();
-      return;
-    case "ft-page-toggle":
-      return replyWith(toggleBilingualPage(sender.tab), reply, (on) => ({ on: !!on }));
-    case "ft-diag":
-      reply(diagnostics());
-      return;
-    case "ft-trace":
-      FTTrace.record(msg.ev);
-      return;
-    case "ft-audio-ended":
-      notifyAudioEnded();
-      return;
-    case "ft-debug-report":
-      return replyWith(debugReport(msg.card), reply, (report) => ({ report }));
-    case "ft-self-heal":
-      return replyWith(selfHeal("manual"), reply, (r) => r);
-  }
+  if (!Object.hasOwn(messageHandlers, msg?.type)) return;
+  return messageHandlers[msg.type](msg, sender, reply) === true ? true : undefined;
 });
 
 const SW_STARTED = Date.now();
