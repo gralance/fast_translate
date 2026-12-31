@@ -1,21 +1,49 @@
-importScripts("lib/util.js", "lib/trace.js", "lib/settings.js", "lib/store.js", "lib/backup.js", "lib/enrich.js", "lib/phon.js", "lib/lang.js", "lib/limiter.js",
-  "lib/vendor/opencc-cn2t.js", "lib/zhtw.js", "lib/engine.js", "lib/oaclient.js",
-  "bg/core.js", "bg/llm.js", "bg/translate.js", "bg/enrich.js", "bg/audio.js", "bg/shadowing.js");
+importScripts(
+  "lib/util.js",
+  "lib/trace.js",
+  "lib/settings.js",
+  "lib/store.js",
+  "lib/backup.js",
+  "lib/enrich.js",
+  "lib/phon.js",
+  "lib/lang.js",
+  "lib/limiter.js",
+  "lib/vendor/opencc-cn2t.js",
+  "lib/zhtw.js",
+  "lib/engine.js",
+  "lib/oaclient.js",
+  "bg/core.js",
+  "bg/llm.js",
+  "bg/translate.js",
+  "bg/enrich.js",
+  "bg/audio.js",
+  "bg/shadowing.js",
+);
 FTTrace.captureGlobalErrors("bg");
 
 ensureDict().catch((e) => console.warn(LOG, "dict load failed", errText(e)));
 ensureOffscreen().catch((e) => console.warn(LOG, "offscreen preload failed", errText(e)));
 warmLocalModel();
-chrome.storage.onChanged.addListener((c) => { if (c.localModel) { resetTranslateCache(); warmLocalModel(); } });
+chrome.storage.onChanged.addListener((c) => {
+  if (c.localModel) {
+    resetTranslateCache();
+    warmLocalModel();
+  }
+});
 
 const createBackupAlarm = () => chrome.alarms.create("ft-backup", { periodInMinutes: 60, delayInMinutes: 1 });
 chrome.alarms.get("ft-backup").then((a) => a || createBackupAlarm());
 const backupIfDue = () => FTBackup.runIfDue().catch((e) => console.warn(LOG, "backup failed", e));
-chrome.alarms.onAlarm.addListener((a) => { if (a.name === "ft-backup") backupIfDue(); });
+chrome.alarms.onAlarm.addListener((a) => {
+  if (a.name === "ft-backup") backupIfDue();
+});
 chrome.runtime.onStartup.addListener(backupIfDue);
 
 function replyWith(promise, reply, toOk) {
-  promise.then((v) => reply({ ok: true, ...toOk(v) }), (e) => reply({ ok: false, error: errText(e) }));
+  promise.then(
+    (v) => reply({ ok: true, ...toOk(v) }),
+    (e) => reply({ ok: false, error: errText(e) }),
+  );
   return true;
 }
 
@@ -32,44 +60,86 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return;
   }
   switch (msg?.type) {
-    case "backup-now": return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
-    case "backup-restore": return replyWith(FTBackup.restore(msg.data).then(migrateSettings), reply, () => ({}));
-    case "bi-translate": biTranslate(msg.texts, msg.context, msg.langs).then((r) => reply({ ok: true, ...r }), (e) => reply({ ok: false, error: errText(e), noEngine: !!e.noEngine })); return true;
-    case "zh-tw": return replyWith(getSettings().then((s) => (msg.force ? FTZh.toTaiwanDeep(msg.texts) : FTZh.localizeZh(msg.texts, s))), reply, (out) => ({ out }));
-    case "ft-engine-status": return replyWith(engineStatus(), reply, (st) => st);
-    case "ft-custom-test": return replyWith(testCustomEndpoint(msg), reply, (r) => r);
-    case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
-    case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
-    case "ft-warm": warmUp(); return;
-    case "ft-page-toggle": return replyWith(toggleBilingualPage(sender.tab), reply, (on) => ({ on: !!on }));
-    case "ft-diag": reply(diagnostics()); return;
-    case "ft-trace": FTTrace.record(msg.ev); return;
-    case "ft-audio-ended": notifyAudioEnded(); return;
-    case "ft-debug-report": return replyWith(debugReport(msg.card), reply, (report) => ({ report }));
-    case "ft-self-heal": return replyWith(selfHeal("manual"), reply, (r) => r);
+    case "backup-now":
+      return replyWith(FTBackup.run(), reply, (stamp) => ({ stamp }));
+    case "backup-restore":
+      return replyWith(FTBackup.restore(msg.data).then(migrateSettings), reply, () => ({}));
+    case "bi-translate":
+      biTranslate(msg.texts, msg.context, msg.langs).then(
+        (r) => reply({ ok: true, ...r }),
+        (e) => reply({ ok: false, error: errText(e), noEngine: !!e.noEngine }),
+      );
+      return true;
+    case "zh-tw":
+      return replyWith(
+        getSettings().then((s) => (msg.force ? FTZh.toTaiwanDeep(msg.texts) : FTZh.localizeZh(msg.texts, s))),
+        reply,
+        (out) => ({ out }),
+      );
+    case "ft-engine-status":
+      return replyWith(engineStatus(), reply, (st) => st);
+    case "ft-custom-test":
+      return replyWith(testCustomEndpoint(msg), reply, (r) => r);
+    case "ft-prefetch":
+      handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e)));
+      return;
+    case "ft-prefetch-cancel":
+      cancelPrefetch(msg.text);
+      return;
+    case "ft-warm":
+      warmUp();
+      return;
+    case "ft-page-toggle":
+      return replyWith(toggleBilingualPage(sender.tab), reply, (on) => ({ on: !!on }));
+    case "ft-diag":
+      reply(diagnostics());
+      return;
+    case "ft-trace":
+      FTTrace.record(msg.ev);
+      return;
+    case "ft-audio-ended":
+      notifyAudioEnded();
+      return;
+    case "ft-debug-report":
+      return replyWith(debugReport(msg.card), reply, (report) => ({ report }));
+    case "ft-self-heal":
+      return replyWith(selfHeal("manual"), reply, (r) => r);
   }
 });
 
 const SW_STARTED = Date.now();
 const portStats = { posted: 0, failed: 0, lastError: "", handlerError: "" };
 function diagnostics() {
-  return { version: chrome.runtime.getManifest().version, upSec: Math.round((Date.now() - SW_STARTED) / 1000),
-    dict: FTPhon.ready, ...enrichStatus(), port: { ...portStats } };
+  return {
+    version: chrome.runtime.getManifest().version,
+    upSec: Math.round((Date.now() - SW_STARTED) / 1000),
+    dict: FTPhon.ready,
+    ...enrichStatus(),
+    port: { ...portStats },
+  };
 }
-
 
 chrome.runtime.onInstalled.addListener(({ reason, previousVersion }) => {
   const now = chrome.runtime.getManifest().version;
   if (reason === "update") console.log(LOG, `updated from ${previousVersion} to ${now}`);
-  if (reason === "install") chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }).catch((e) => console.warn(LOG, "open welcome failed", errText(e)));
-  if (reason === "install" || reason === "update") selfHeal(reason).catch((e) => FTTrace.error("bg", null, "self-heal failed", e));
+  if (reason === "install")
+    chrome.tabs
+      .create({ url: chrome.runtime.getURL("welcome.html") })
+      .catch((e) => console.warn(LOG, "open welcome failed", errText(e)));
+  if (reason === "install" || reason === "update")
+    selfHeal(reason).catch((e) => FTTrace.error("bg", null, "self-heal failed", e));
 });
 
 async function selfHeal(reason) {
   const done = [];
   if (await resetOffscreen()) done.push("offscreen closed");
-  sectionCache.map.clear(); audioCache.map.clear(); clearEnrichJobs();
-  if (reason !== "install") { await FTStore.clear("enrich"); done.push("enrich cache cleared"); }
+  sectionCache.map.clear();
+  audioCache.map.clear();
+  clearEnrichJobs();
+  if (reason !== "install") {
+    await FTStore.clear("enrich");
+    done.push("enrich cache cleared");
+  }
   done.push(`settings fixed: ${(await migrateSettings()).join(", ") || "none"}`);
   await chrome.alarms.clear("ft-backup");
   await createBackupAlarm();
@@ -83,7 +153,8 @@ async function migrateSettings() {
   const { set: fix, remove } = FTSettings.migrate(all);
   for (const k of Object.keys(FT_DEFAULTS)) {
     if (!(k in all) || k in fix) continue;
-    if (typeof all[k] !== typeof FT_DEFAULTS[k]) fix[k] = /Key$/.test(k) && all[k] == null ? "" : FT_DEFAULTS[k];
+    if (typeof all[k] !== typeof FT_DEFAULTS[k])
+      fix[k] = /Key$/.test(k) && all[k] == null ? "" : FT_DEFAULTS[k];
   }
   if (Object.keys(fix).length) await chrome.storage.local.set(fix);
   if (remove.length) await chrome.storage.local.remove(remove);
@@ -93,39 +164,91 @@ async function migrateSettings() {
 async function reinjectContentScripts() {
   const cs = chrome.runtime.getManifest().content_scripts.find((c) => c.js.includes("content.js"));
   const tabs = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
-  const results = await Promise.allSettled(tabs.map((t) =>
-    chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: cs.js })));
+  const results = await Promise.allSettled(
+    tabs.map((t) =>
+      chrome.scripting.executeScript({ target: { tabId: t.id, allFrames: true }, files: cs.js }),
+    ),
+  );
   return results.filter((r) => r.status === "fulfilled").length;
 }
 
 async function debugReport(card) {
   const s = await getSettings();
   const { traces, errors } = await FTTrace.snapshot();
-  const secrets = Object.entries(s).filter(([k]) => /key$/i.test(k)).map(([, v]) => v);
-  return FTUtil.redactSecrets({ version: chrome.runtime.getManifest().version, at: new Date().toISOString(), userAgent: navigator.userAgent,
-    settings: s, diagnostics: diagnostics(), card: card || null,
-    trace: card?.traceId ? traces.find((t) => t.id === card.traceId) || null : traces[0] || null, traces: traces.slice(0, 10), errors }, secrets);
+  const secrets = Object.entries(s)
+    .filter(([k]) => /key$/i.test(k))
+    .map(([, v]) => v);
+  return FTUtil.redactSecrets(
+    {
+      version: chrome.runtime.getManifest().version,
+      at: new Date().toISOString(),
+      userAgent: navigator.userAgent,
+      settings: s,
+      diagnostics: diagnostics(),
+      card: card || null,
+      trace: card?.traceId ? traces.find((t) => t.id === card.traceId) || null : traces[0] || null,
+      traces: traces.slice(0, 10),
+      errors,
+    },
+    secrets,
+  );
 }
 
 const isPdfUrl = (u) => /\.pdf($|[?#])/i.test(u || "");
-const openPdfViewer = (u) => chrome.tabs.create({ url: chrome.runtime.getURL("pdf.html") + "?file=" + encodeURIComponent(u) });
+const openPdfViewer = (u) =>
+  chrome.tabs.create({ url: chrome.runtime.getURL("pdf.html") + "?file=" + encodeURIComponent(u) });
 
-const PAGE_MENU_ON = "翻譯對照此網頁", PAGE_MENU_OFF = "關閉翻譯對照";
+const PAGE_MENU_ON = "翻譯對照此網頁",
+  PAGE_MENU_OFF = "關閉翻譯對照";
 const bilingualTabs = new Set();
-const setPageMenuTitle = (tabId) => chrome.contextMenus.update("ft-page", { title: bilingualTabs.has(tabId) ? PAGE_MENU_OFF : PAGE_MENU_ON }, () => void chrome.runtime.lastError);
+const setPageMenuTitle = (tabId) =>
+  chrome.contextMenus.update(
+    "ft-page",
+    { title: bilingualTabs.has(tabId) ? PAGE_MENU_OFF : PAGE_MENU_ON },
+    () => void chrome.runtime.lastError,
+  );
 chrome.tabs.onActivated.addListener(({ tabId }) => setPageMenuTitle(tabId));
 chrome.tabs.onRemoved.addListener((tabId) => bilingualTabs.delete(tabId));
-chrome.tabs.onUpdated.addListener((tabId, info, tab) => { if (info.status === "loading" && bilingualTabs.delete(tabId) && tab.active) setPageMenuTitle(tabId); });
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status === "loading" && bilingualTabs.delete(tabId) && tab.active) setPageMenuTitle(tabId);
+});
 
 let menusBuilt = false;
 function createMenus() {
   if (menusBuilt) return;
   menusBuilt = true;
   chrome.contextMenus.removeAll(() => {
-    const logErr = () => { if (chrome.runtime.lastError) console.warn(LOG, "context menu", chrome.runtime.lastError.message); };
-    chrome.contextMenus.create({ id: "ft-page", title: PAGE_MENU_ON, contexts: ["page", "selection", "frame"] }, logErr);
-    chrome.contextMenus.create({ id: "ft-pdf", title: "FastTranslate：PDF 双语对照", contexts: ["page", "frame"], documentUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "file:///*.pdf", "file:///*.PDF", "*://*/*.PDF"] }, logErr);
-    chrome.contextMenus.create({ id: "ft-pdf-link", title: "FastTranslate：用双语对照打开这个 PDF", contexts: ["link"], targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"] }, logErr);
+    const logErr = () => {
+      if (chrome.runtime.lastError) console.warn(LOG, "context menu", chrome.runtime.lastError.message);
+    };
+    chrome.contextMenus.create(
+      { id: "ft-page", title: PAGE_MENU_ON, contexts: ["page", "selection", "frame"] },
+      logErr,
+    );
+    chrome.contextMenus.create(
+      {
+        id: "ft-pdf",
+        title: "FastTranslate：PDF 双语对照",
+        contexts: ["page", "frame"],
+        documentUrlPatterns: [
+          "*://*/*.pdf",
+          "*://*/*.pdf?*",
+          "file:///*.pdf",
+          "file:///*.PDF",
+          "*://*/*.PDF",
+        ],
+      },
+      logErr,
+    );
+    chrome.contextMenus.create(
+      {
+        id: "ft-pdf-link",
+        title: "FastTranslate：用双语对照打开这个 PDF",
+        contexts: ["link"],
+        targetUrlPatterns: ["*://*/*.pdf", "*://*/*.pdf?*", "*://*/*.PDF"],
+      },
+      logErr,
+    );
   });
 }
 chrome.runtime.onInstalled.addListener(createMenus);
@@ -136,14 +259,20 @@ async function toggleBilingualPage(tab) {
   if (!tab?.id) return;
   if (isPdfUrl(tab.url)) return openPdfViewer(tab.url);
   try {
-    const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/lang.js", "lib/engine.js", "lib/bitrans.js", "lib/biqueue.js", "page.js"] });
+    const res = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      files: ["lib/lang.js", "lib/engine.js", "lib/bitrans.js", "lib/biqueue.js", "page.js"],
+    });
     const on = !!res?.[0]?.result;
-    if (on) bilingualTabs.add(tab.id); else bilingualTabs.delete(tab.id);
+    if (on) bilingualTabs.add(tab.id);
+    else bilingualTabs.delete(tab.id);
     setPageMenuTitle(tab.id);
     chrome.tabs.sendMessage(tab.id, { type: "ft-page-state", on }, { frameId: 0 }).catch(() => {});
     return on;
   } catch (e) {
-    const ct = await fetch(tab.url, { method: "HEAD" }).then((r) => r.headers.get("content-type") || "").catch(() => "");
+    const ct = await fetch(tab.url, { method: "HEAD" })
+      .then((r) => r.headers.get("content-type") || "")
+      .catch(() => "");
     if (/pdf/i.test(ct)) return openPdfViewer(tab.url);
     console.warn(LOG, "cannot inject bilingual page script", tab.url, e);
   }
@@ -164,9 +293,13 @@ chrome.commands.onCommand.addListener((cmd, tab) => {
 function portPoster(port, signal) {
   return (m) => {
     if (signal.aborted) return false;
-    try { port.postMessage(m); portStats.posted++; return true; }
-    catch (e) {
-      portStats.failed++; portStats.lastError = `${m?.type}${m?.name ? " " + m.name : ""}: ${errText(e)}`;
+    try {
+      port.postMessage(m);
+      portStats.posted++;
+      return true;
+    } catch (e) {
+      portStats.failed++;
+      portStats.lastError = `${m?.type}${m?.name ? " " + m.name : ""}: ${errText(e)}`;
       FTTrace.error("bg", enrichStatus().lastEnrich?.traceId, `post ${m?.type} ${m?.name || ""} failed`, e);
       return false;
     }
@@ -177,7 +310,10 @@ chrome.runtime.onConnect.addListener((port) => {
   if (port.name !== "ft" || !fromSelf(port.sender)) return;
   const ctrl = new AbortController();
   const post = portPoster(port, ctrl.signal);
-  port.onDisconnect.addListener(() => { ctrl.abort(); cardPorts.delete(post); });
+  port.onDisconnect.addListener(() => {
+    ctrl.abort();
+    cardPorts.delete(post);
+  });
   cardPorts.add(post);
   const handlers = {
     warm: () => ensureOffscreen(),
@@ -197,6 +333,9 @@ chrome.runtime.onConnect.addListener((port) => {
     if (!handler) return console.warn(LOG, "unknown port message", msg?.type);
     Promise.resolve()
       .then(() => handler(msg))
-      .catch((e) => { portStats.handlerError = `${msg.type}: ${errText(e)}`; FTTrace.error("bg", msg.traceId, `port "${msg.type}" handler failed`, e); });
+      .catch((e) => {
+        portStats.handlerError = `${msg.type}: ${errText(e)}`;
+        FTTrace.error("bg", msg.traceId, `port "${msg.type}" handler failed`, e);
+      });
   });
 });

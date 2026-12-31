@@ -11,8 +11,14 @@ const rtCache = new Map();
 
 function stopAll() {
   playToken++;
-  if (mp3) { mp3.pause(); mp3 = null; }
-  for (const s of sources) try { s.stop(); } catch {}
+  if (mp3) {
+    mp3.pause();
+    mp3 = null;
+  }
+  for (const s of sources)
+    try {
+      s.stop();
+    } catch {}
   sources = [];
   nextTime = 0;
 }
@@ -36,7 +42,10 @@ function schedule(f32, rate = 24000) {
   src.start(t);
   nextTime = t + buf.duration;
   sources.push(src);
-  src.onended = () => { sources = sources.filter((x) => x !== src); if (!sources.length) audioEnded(); };
+  src.onended = () => {
+    sources = sources.filter((x) => x !== src);
+    if (!sources.length) audioEnded();
+  };
 }
 
 function pcm16ToF32(b64) {
@@ -53,11 +62,22 @@ function pcm16ToF32(b64) {
 const concatF32 = (arr) => {
   const out = new Float32Array(arr.reduce((n, a) => n + a.length, 0));
   let o = 0;
-  for (const a of arr) { out.set(a, o); o += a.length; }
+  for (const a of arr) {
+    out.set(a, o);
+    o += a.length;
+  }
   return out;
 };
-const f32ToI16 = (f) => { const o = new Int16Array(f.length); for (let i = 0; i < f.length; i++) o[i] = Math.max(-1, Math.min(1, f[i])) * 0x7fff; return o; };
-const i16ToF32 = (i) => { const o = new Float32Array(i.length); for (let k = 0; k < i.length; k++) o[k] = i[k] / 32768; return o; };
+const f32ToI16 = (f) => {
+  const o = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) o[i] = Math.max(-1, Math.min(1, f[i])) * 0x7fff;
+  return o;
+};
+const i16ToF32 = (i) => {
+  const o = new Float32Array(i.length);
+  for (let k = 0; k < i.length; k++) o[k] = i[k] / 32768;
+  return o;
+};
 
 const READER_INSTR =
   "You are a text-to-speech reader, not an assistant. Read the user's text aloud EXACTLY as written, word for word, " +
@@ -70,47 +90,66 @@ function realtimeFetch({ key, text, rate, model, voice, ek }) {
   if (rtCache.size > 60) rtCache.delete(rtCache.keys().next().value);
   const emit = () => entry.listeners.forEach((f) => f());
 
-  const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`,
-    ["realtime", "openai-insecure-api-key." + ek]);
+  const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`, [
+    "realtime",
+    "openai-insecure-api-key." + ek,
+  ]);
   const fail = (msg) => {
     if (entry.done) return;
-    entry.error = msg; entry.done = true; rtCache.delete(key); emit();
-    try { ws.close(); } catch {}
+    entry.error = msg;
+    entry.done = true;
+    rtCache.delete(key);
+    emit();
+    try {
+      ws.close();
+    } catch {}
   };
   const timer = setTimeout(() => fail("Realtime 超时"), 30000);
 
   ws.onopen = () => {
-    ws.send(JSON.stringify({
-      type: "session.update",
-      session: {
-        type: "realtime",
-        output_modalities: ["audio"],
-        instructions: READER_INSTR,
-        audio: {
-          input: { turn_detection: null },
-          output: { format: { type: "audio/pcm", rate: 24000 }, voice, speed: rate },
+    ws.send(
+      JSON.stringify({
+        type: "session.update",
+        session: {
+          type: "realtime",
+          output_modalities: ["audio"],
+          instructions: READER_INSTR,
+          audio: {
+            input: { turn_detection: null },
+            output: { format: { type: "audio/pcm", rate: 24000 }, voice, speed: rate },
+          },
         },
-      },
-    }));
-    ws.send(JSON.stringify({
-      type: "conversation.item.create",
-      item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
-    }));
-    ws.send(JSON.stringify({
-      type: "response.create",
-      response: { output_modalities: ["audio"], instructions: READER_INSTR },
-    }));
+      }),
+    );
+    ws.send(
+      JSON.stringify({
+        type: "conversation.item.create",
+        item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+      }),
+    );
+    ws.send(
+      JSON.stringify({
+        type: "response.create",
+        response: { output_modalities: ["audio"], instructions: READER_INSTR },
+      }),
+    );
   };
   ws.onmessage = (e) => {
     let ev;
-    try { ev = JSON.parse(e.data); } catch { return; }
+    try {
+      ev = JSON.parse(e.data);
+    } catch {
+      return;
+    }
     if (ev.type === "response.output_audio.delta" && ev.delta) {
       entry.chunks.push(pcm16ToF32(ev.delta));
       emit();
     } else if (ev.type === "response.done") {
       clearTimeout(timer);
-      if (ev.response?.status && ev.response.status !== "completed") return fail(`Realtime 回应状态：${ev.response.status}`);
-      entry.done = true; emit();
+      if (ev.response?.status && ev.response.status !== "completed")
+        return fail(`Realtime 回应状态：${ev.response.status}`);
+      entry.done = true;
+      emit();
       ws.close();
       FTStore.put("audio", key, { pcm: f32ToI16(concatF32(entry.chunks)).buffer, ts: Date.now() });
     } else if (ev.type === "error") {
@@ -118,15 +157,26 @@ function realtimeFetch({ key, text, rate, model, voice, ek }) {
       fail(`Realtime 错误：${ev.error?.message || ev.error?.code || "unknown"}`);
     }
   };
-  ws.onerror = () => { clearTimeout(timer); fail("Realtime 连线失败（请检查 OpenAI Key 与模型名称，或目前离线）"); };
-  ws.onclose = () => { clearTimeout(timer); if (!entry.done) fail("Realtime 连线中断"); };
+  ws.onerror = () => {
+    clearTimeout(timer);
+    fail("Realtime 连线失败（请检查 OpenAI Key 与模型名称，或目前离线）");
+  };
+  ws.onclose = () => {
+    clearTimeout(timer);
+    if (!entry.done) fail("Realtime 连线中断");
+  };
   return entry;
 }
 
 async function fromDisk(key) {
   const rec = await FTStore.get("audio", key);
   if (!rec?.pcm) return null;
-  const entry = { chunks: [i16ToF32(new Int16Array(rec.pcm))], done: true, error: null, listeners: new Set() };
+  const entry = {
+    chunks: [i16ToF32(new Int16Array(rec.pcm))],
+    done: true,
+    error: null,
+    listeners: new Set(),
+  };
   rtCache.set(key, entry);
   return entry;
 }
@@ -138,10 +188,19 @@ function playEntry(entry) {
   return new Promise((resolve) => {
     let started = false;
     const pump = () => {
-      if (token !== playToken) { entry.listeners.delete(pump); return resolve({ ok: true, stopped: true }); }
+      if (token !== playToken) {
+        entry.listeners.delete(pump);
+        return resolve({ ok: true, stopped: true });
+      }
       while (idx < entry.chunks.length) schedule(entry.chunks[idx++]);
-      if (!started && idx > 0) { started = true; resolve({ ok: true }); }
-      if (entry.error && !started) { entry.listeners.delete(pump); resolve({ ok: false, error: entry.error }); }
+      if (!started && idx > 0) {
+        started = true;
+        resolve({ ok: true });
+      }
+      if (entry.error && !started) {
+        entry.listeners.delete(pump);
+        resolve({ ok: false, error: entry.error });
+      }
       if (entry.done) {
         entry.listeners.delete(pump);
         if (!started) resolve({ ok: false, error: entry.error || "Realtime 没有返回音频" });
@@ -154,19 +213,26 @@ function playEntry(entry) {
 
 let rec = null;
 let recStarting = null;
-let lastRec = null, lastRate = 16000;
+let lastRec = null,
+  lastRate = 16000;
 const REC_RATE = 16000;
 
 function startRec() {
   if (rec) return Promise.resolve();
-  recStarting ??= openRecorder().finally(() => { recStarting = null; });
+  recStarting ??= openRecorder().finally(() => {
+    recStarting = null;
+  });
   return recStarting;
 }
 
 async function openRecorder() {
   stopAll();
   const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  const isBuiltIn = (d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications" && /MacBook|Built-in|内建|內建/i.test(d.label);
+  const isBuiltIn = (d) =>
+    d.kind === "audioinput" &&
+    d.deviceId !== "default" &&
+    d.deviceId !== "communications" &&
+    /MacBook|Built-in|内建|內建/i.test(d.label);
   let devs = await navigator.mediaDevices.enumerateDevices();
   if (devs.every((d) => !d.label)) {
     (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
@@ -174,7 +240,9 @@ async function openRecorder() {
   }
   const mic = devs.find(isBuiltIn);
   if (!mic) throw Object.assign(new Error("找不到 MacBook 内建麦克风"), { name: "BuiltInMissing" });
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: mic.deviceId } } });
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { ...base, deviceId: { exact: mic.deviceId } },
+  });
   let c;
   try {
     c = new AudioContext({ sampleRate: REC_RATE });
@@ -184,7 +252,8 @@ async function openRecorder() {
     proc.onaudioprocess = (e) => bufs.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(proc);
     proc.connect(c.destination);
-    if (c.state !== "running") await c.resume().catch((e) => console.warn("[ft:offscreen] rec AudioContext resume failed", e));
+    if (c.state !== "running")
+      await c.resume().catch((e) => console.warn("[ft:offscreen] rec AudioContext resume failed", e));
     rec = { rate: c.sampleRate, stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
   } catch (e) {
     stream.getTracks().forEach((t) => t.stop());
@@ -198,10 +267,19 @@ function wavB64(f32, rate) {
   const buf = new ArrayBuffer(44 + i16.length * 2);
   const v = new DataView(buf);
   const w = (o, s) => [...s].forEach((ch, i) => v.setUint8(o + i, ch.charCodeAt(0)));
-  w(0, "RIFF"); v.setUint32(4, 36 + i16.length * 2, true); w(8, "WAVE"); w(12, "fmt ");
-  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
-  w(36, "data"); v.setUint32(40, i16.length * 2, true);
+  w(0, "RIFF");
+  v.setUint32(4, 36 + i16.length * 2, true);
+  w(8, "WAVE");
+  w(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  w(36, "data");
+  v.setUint32(40, i16.length * 2, true);
   new Int16Array(buf, 44).set(i16);
   return FTUtil.bytesToBase64(new Uint8Array(buf));
 }
@@ -212,18 +290,21 @@ function stopRec() {
   rec.proc.disconnect();
   rec.stream.getTracks().forEach((t) => t.stop());
   rec.c.close();
-  const ctxState = rec.c.state, rate = rec.rate || REC_RATE;
+  const ctxState = rec.c.state,
+    rate = rec.rate || REC_RATE;
   let f = concatF32(rec.bufs);
   rec = null;
   const rawSeconds = f.length / rate;
   let peak = 0;
   for (let i = 0; i < f.length; i++) peak = Math.max(peak, Math.abs(f[i]));
   const th = Math.min(0.015, peak * 0.1);
-  let a = 0, b = f.length - 1;
+  let a = 0,
+    b = f.length - 1;
   while (a < f.length && Math.abs(f[a]) < th) a++;
   while (b > a && Math.abs(f[b]) < th) b--;
   f = f.slice(Math.max(0, a - rate / 10), Math.min(f.length, b + rate / 5));
-  lastRec = f; lastRate = rate;
+  lastRec = f;
+  lastRate = rate;
   return { b64: wavB64(f, rate), seconds: f.length / rate, rawSeconds, peak, ctxState };
 }
 
@@ -250,7 +331,12 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         stopAll();
         mp3 = new Audio("data:audio/mp3;base64," + msg.b64);
         mp3.onended = audioEnded;
-        try { await mp3.play(); return { ok: true }; } catch (e) { return { ok: false, error: String(e) }; }
+        try {
+          await mp3.play();
+          return { ok: true };
+        } catch (e) {
+          return { ok: false, error: String(e) };
+        }
       }
       case "rt-speak":
       case "rt-prefetch": {
@@ -263,8 +349,10 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         return playEntry(entry);
       }
       case "rec-start":
-        try { await startRec(); return { ok: true }; }
-        catch (e) {
+        try {
+          await startRec();
+          return { ok: true };
+        } catch (e) {
           rec = null;
           return { ok: false, error: MIC_ERRORS[e.name] || `${e.name || "Error"}：${e.message || e}` };
         }
@@ -285,7 +373,8 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
         if (ctx?.state === "running") await ctx.suspend();
         return { ok: true };
       case "resume":
-        if (mp3 && mp3.paused && !mp3.ended) await mp3.play().catch((e) => console.warn("[ft:offscreen] resume mp3 failed", e));
+        if (mp3 && mp3.paused && !mp3.ended)
+          await mp3.play().catch((e) => console.warn("[ft:offscreen] resume mp3 failed", e));
         if (ctx?.state === "suspended") await ctx.resume();
         return { ok: true };
       default:

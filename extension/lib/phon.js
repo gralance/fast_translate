@@ -1,22 +1,132 @@
 (function (g) {
-  const V = { AA: "ɑ", AE: "æ", AH: "ʌ", AO: "ɔ", AW: "aʊ", AY: "aɪ", EH: "ɛ", ER: "ɝ", EY: "eɪ", IH: "ɪ", IY: "i", OW: "oʊ", OY: "ɔɪ", UH: "ʊ", UW: "u" };
-  const C = { B: "b", CH: "tʃ", D: "d", DH: "ð", F: "f", G: "ɡ", HH: "h", JH: "dʒ", K: "k", L: "l", M: "m", N: "n", NG: "ŋ", P: "p", R: "r", S: "s", SH: "ʃ", T: "t", TH: "θ", V: "v", W: "w", Y: "j", Z: "z", ZH: "ʒ" };
-  const ONSET2 = new Set(["P R", "P L", "B R", "B L", "T R", "D R", "K R", "K L", "G R", "G L", "F R", "F L", "TH R", "S P", "S T", "S K", "S M", "S N", "S L", "S W", "K W", "T W", "SH R", "P Y", "B Y", "K Y", "F Y", "M Y", "HH Y", "V Y"]);
+  const V = {
+    AA: "ɑ",
+    AE: "æ",
+    AH: "ʌ",
+    AO: "ɔ",
+    AW: "aʊ",
+    AY: "aɪ",
+    EH: "ɛ",
+    ER: "ɝ",
+    EY: "eɪ",
+    IH: "ɪ",
+    IY: "i",
+    OW: "oʊ",
+    OY: "ɔɪ",
+    UH: "ʊ",
+    UW: "u",
+  };
+  const C = {
+    B: "b",
+    CH: "tʃ",
+    D: "d",
+    DH: "ð",
+    F: "f",
+    G: "ɡ",
+    HH: "h",
+    JH: "dʒ",
+    K: "k",
+    L: "l",
+    M: "m",
+    N: "n",
+    NG: "ŋ",
+    P: "p",
+    R: "r",
+    S: "s",
+    SH: "ʃ",
+    T: "t",
+    TH: "θ",
+    V: "v",
+    W: "w",
+    Y: "j",
+    Z: "z",
+    ZH: "ʒ",
+  };
+  const ONSET2 = new Set([
+    "P R",
+    "P L",
+    "B R",
+    "B L",
+    "T R",
+    "D R",
+    "K R",
+    "K L",
+    "G R",
+    "G L",
+    "F R",
+    "F L",
+    "TH R",
+    "S P",
+    "S T",
+    "S K",
+    "S M",
+    "S N",
+    "S L",
+    "S W",
+    "K W",
+    "T W",
+    "SH R",
+    "P Y",
+    "B Y",
+    "K Y",
+    "F Y",
+    "M Y",
+    "HH Y",
+    "V Y",
+  ]);
   const STOPS = new Set(["P", "B", "T", "D", "K", "G"]);
   const isV = (a) => a in V;
 
   const WEAK = {
-    a: "AH0", an: "AH0 N", the: "DH AH0", to: "T AH0", of: "AH0 V", and: "AH0 N", for: "F ER0", at: "AH0 T",
-    can: "K AH0 N", was: "W AH0 Z", were: "W ER0", them: "DH AH0 M", from: "F R AH0 M", as: "AH0 Z", but: "B AH0 T",
-    some: "S AH0 M", are: "ER0", have: "HH AH0 V", has: "HH AH0 Z", had: "HH AH0 D", your: "Y ER0", him: "HH IH0 M",
-    her: "HH ER0", his: "HH IH0 Z", should: "SH AH0 D", would: "W AH0 D", could: "K AH0 D", or: "ER0", than: "DH AH0 N",
+    a: "AH0",
+    an: "AH0 N",
+    the: "DH AH0",
+    to: "T AH0",
+    of: "AH0 V",
+    and: "AH0 N",
+    for: "F ER0",
+    at: "AH0 T",
+    can: "K AH0 N",
+    was: "W AH0 Z",
+    were: "W ER0",
+    them: "DH AH0 M",
+    from: "F R AH0 M",
+    as: "AH0 Z",
+    but: "B AH0 T",
+    some: "S AH0 M",
+    are: "ER0",
+    have: "HH AH0 V",
+    has: "HH AH0 Z",
+    had: "HH AH0 D",
+    your: "Y ER0",
+    him: "HH IH0 M",
+    her: "HH ER0",
+    his: "HH IH0 Z",
+    should: "SH AH0 D",
+    would: "W AH0 D",
+    could: "K AH0 D",
+    or: "ER0",
+    than: "DH AH0 N",
   };
   const WEAK_NOTE = {
-    to: "to 弱读成 /tə/", and: "and 弱读成 /ən/，d 几乎不发音", of: "of 弱读成 /əv/，常只剩 /ə/", for: "for 弱读成 /fɚ/",
-    can: "can 在句中弱读成 /kən/（重读 /kæn/ 常表示 can't 的对比）", have: "have 弱读，h 常脱落", was: "was 弱读成 /wəz/",
-    from: "from 弱读成 /frəm/", them: "them 弱读成 /ðəm/，口语常只剩 /əm/", at: "at 弱读成 /ət/", are: "are 弱读成 /ɚ/",
-    the: "the 弱读成 /ðə/（元音前读 /ði/）", your: "your 弱读成 /jɚ/", would: "would 弱读成 /wəd/", could: "could 弱读成 /kəd/",
-    should: "should 弱读成 /ʃəd/", than: "than 弱读成 /ðən/", some: "some 在名词前弱读成 /səm/",
+    to: "to 弱读成 /tə/",
+    and: "and 弱读成 /ən/，d 几乎不发音",
+    of: "of 弱读成 /əv/，常只剩 /ə/",
+    for: "for 弱读成 /fɚ/",
+    can: "can 在句中弱读成 /kən/（重读 /kæn/ 常表示 can't 的对比）",
+    have: "have 弱读，h 常脱落",
+    was: "was 弱读成 /wəz/",
+    from: "from 弱读成 /frəm/",
+    them: "them 弱读成 /ðəm/，口语常只剩 /əm/",
+    at: "at 弱读成 /ət/",
+    are: "are 弱读成 /ɚ/",
+    the: "the 弱读成 /ðə/（元音前读 /ði/）",
+    your: "your 弱读成 /jɚ/",
+    would: "would 弱读成 /wəd/",
+    could: "could 弱读成 /kəd/",
+    should: "should 弱读成 /ʃəd/",
+    than: "than 弱读成 /ðən/",
+    some: "some 在名词前弱读成 /səm/",
   };
   const H_WORDS = new Set(["he", "him", "his", "her", "have", "has", "had"]);
   const YOU = new Set(["you", "your", "yours", "you're", "you'll", "you've", "you'd", "yet"]);
@@ -26,7 +136,8 @@
   function parse(arpa) {
     return arpa.split(" ").map((x) => {
       const m = x.match(/^([A-Z]+)([012])?$/);
-      const a = m[1], s = m[2] == null ? null : +m[2];
+      const a = m[1],
+        s = m[2] == null ? null : +m[2];
       let ipa = V[a] || C[a] || "";
       if (a === "AH" && s === 0) ipa = "ə";
       if (a === "ER" && s === 0) ipa = "ɚ";
@@ -63,7 +174,10 @@
   }
   function past(base) {
     const L = lastPhone(base);
-    return base + (L === "T" || L === "D" ? " IH0 D" : VOICELESS.has(L) || ["S", "SH", "CH"].includes(L) ? " T" : " D");
+    return (
+      base +
+      (L === "T" || L === "D" ? " IH0 D" : VOICELESS.has(L) || ["S", "SH", "CH"].includes(L) ? " T" : " D")
+    );
   }
   function stems(w, suffix) {
     const st = w.slice(0, -suffix.length);
@@ -73,11 +187,22 @@
     return out;
   }
   function inflected(w) {
-    if (/'s$/.test(w)) { const b = pronOf(w.slice(0, -2)); return b && plural(b); }
+    if (/'s$/.test(w)) {
+      const b = pronOf(w.slice(0, -2));
+      return b && plural(b);
+    }
     if (/s'$/.test(w)) return pronOf(w.slice(0, -1));
-    for (const [suffix, make] of [["ing", (b) => b + " IH0 NG"], ["ed", past], ["es", plural], ["s", plural]]) {
+    for (const [suffix, make] of [
+      ["ing", (b) => b + " IH0 NG"],
+      ["ed", past],
+      ["es", plural],
+      ["s", plural],
+    ]) {
       if (!w.endsWith(suffix) || w.length <= suffix.length + 1) continue;
-      for (const st of stems(w, suffix)) { const b = baseOf(st); if (b) return make(b); }
+      for (const st of stems(w, suffix)) {
+        const b = baseOf(st);
+        if (b) return make(b);
+      }
     }
     return null;
   }
@@ -106,7 +231,10 @@
     let m;
     while ((m = re.exec(text))) {
       if (m[1]) cur.push({ orig: m[1], start: m.index, end: m.index + m[1].length });
-      else if (cur.length) { phrases.push(cur); cur = []; }
+      else if (cur.length) {
+        phrases.push(cur);
+        cur = [];
+      }
     }
     if (cur.length) phrases.push(cur);
     return phrases;
@@ -116,7 +244,8 @@
     const threshold = opts.threshold ?? 8000;
     const phrases = tokenize(text);
     const linking = [];
-    const stdParts = [], linkParts = [];
+    const stdParts = [],
+      linkParts = [];
     const weakSeen = new Set();
     const words = [];
     const seenLemma = new Set();
@@ -135,11 +264,24 @@
           const next = ph[i + 1] && pronOf(norm(ph[i + 1].orig));
           const nextV = next && isV(next.split(" ")[0].replace(/\d/, ""));
           if (lower === "the" && nextV) wf = "DH IY0";
-          if (lower === "to" && nextV) { wf = "T UW0"; t.noNote = true; }
+          if (lower === "to" && nextV) {
+            wf = "T UW0";
+            t.noNote = true;
+          }
           if (lower === "a" && nextV) wf = null;
-          if (wf) { phones = parse(wf); weak = true; }
+          if (wf) {
+            phones = parse(wf);
+            weak = true;
+          }
         }
-        return { ...t, lower, citation, phones: phones && phones.map((p) => ({ ...p })), weak, noNote: t.noNote };
+        return {
+          ...t,
+          lower,
+          citation,
+          phones: phones && phones.map((p) => ({ ...p })),
+          weak,
+          noNote: t.noNote,
+        };
       });
 
       toks.forEach((t, i) => {
@@ -149,69 +291,144 @@
         if (!info || !info.meaning || seenLemma.has(info.lemma)) return;
         if (info.rank > threshold || (info.rank === 0 && /gre|toefl|ielts/.test(info.tags || ""))) {
           seenLemma.add(info.lemma);
-          words.push({ type: "word", word: t.orig, lemma: info.lemma, ipa: info.ipa, pos: info.pos, meaning: info.meaning, local: true });
+          words.push({
+            type: "word",
+            word: t.orig,
+            lemma: info.lemma,
+            ipa: info.ipa,
+            pos: info.pos,
+            meaning: info.meaning,
+            local: true,
+          });
         }
       });
       sentenceStart = /[.!?]\s*$/.test(text.slice(ph[ph.length - 1].end, ph[ph.length - 1].end + 2));
 
       const joins = [];
       for (let i = 0; i < toks.length - 1; i++) {
-        const a = toks[i], b = toks[i + 1];
+        const a = toks[i],
+          b = toks[i + 1];
         joins[i] = " ";
         if (!a.phones || !b.phones) continue;
-        const L = a.phones[a.phones.length - 1], P = a.phones[a.phones.length - 2];
+        const L = a.phones[a.phones.length - 1],
+          P = a.phones[a.phones.length - 2];
         let F = b.phones[0];
-        let rule = null, note = "";
+        let rule = null,
+          note = "";
 
         if (H_WORDS.has(b.lower) && b.weak && !isV(L.a) && b.phones[0].a === "HH" && b.phones[1]) {
           b.phones[0].ipa = "";
           F = b.phones[1];
-          rule = "h 弱化"; note = `${b.lower} 在句中弱读时 h 脱落，前面的 ${L.ipa} 直接接上元音`;
+          rule = "h 弱化";
+          note = `${b.lower} 在句中弱读时 h 脱落，前面的 ${L.ipa} 直接接上元音`;
         }
         if (["T", "D", "S", "Z"].includes(L.a) && YOU.has(b.lower)) {
           const map = { T: "tʃ", D: "dʒ", S: "ʃ", Z: "ʒ" };
-          L.ipa = ""; b.phones[0].ipa = map[L.a];
-          rule = "腭化"; note = `${L.a.toLowerCase()} + y 融合成 /${map[L.a]}/`;
+          L.ipa = "";
+          b.phones[0].ipa = map[L.a];
+          rule = "腭化";
+          note = `${L.a.toLowerCase()} + y 融合成 /${map[L.a]}/`;
         } else if ((L.a === "T" || L.a === "D") && P && (isV(P.a) || P.a === "R") && isV(F.a)) {
           L.ipa = "ɾ";
           rule = rule ? rule + "＋闪音" : "闪音";
-          note = (note ? note + "；" : "") + `${L.a === "T" ? "t" : "d"} 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）`;
+          note =
+            (note ? note + "；" : "") +
+            `${L.a === "T" ? "t" : "d"} 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）`;
         } else if (isV(L.a) && isV(F.a)) {
-          if (["IY", "EY", "AY", "OY"].includes(L.a)) { b.phones[0].ipa = "ʲ" + F.ipa; rule = "滑音"; note = "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/"; }
-          else if (["UW", "OW", "AW"].includes(L.a)) { b.phones[0].ipa = "ʷ" + F.ipa; rule = "滑音"; note = "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/"; }
-          else if (L.a === "ER") { rule = "r 连读"; note = "r 音直接接到下一个元音"; }
+          if (["IY", "EY", "AY", "OY"].includes(L.a)) {
+            b.phones[0].ipa = "ʲ" + F.ipa;
+            rule = "滑音";
+            note = "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/";
+          } else if (["UW", "OW", "AW"].includes(L.a)) {
+            b.phones[0].ipa = "ʷ" + F.ipa;
+            rule = "滑音";
+            note = "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/";
+          } else if (L.a === "ER") {
+            rule = "r 连读";
+            note = "r 音直接接到下一个元音";
+          }
         } else if (!isV(L.a) && isV(F.a)) {
-          if (!rule) { rule = "连读"; note = `词尾辅音 ${L.ipa} 直接接到下一个词的元音，听起来像一个词`; }
+          if (!rule) {
+            rule = "连读";
+            note = `词尾辅音 ${L.ipa} 直接接到下一个词的元音，听起来像一个词`;
+          }
         } else if (!isV(L.a) && L.a === F.a) {
-          L.ipa = ""; rule = "同辅音合并"; note = `两个 ${F.ipa} 只发一次，稍微拉长`;
-        } else if ((L.a === "T" || L.a === "D") && P && !isV(P.a) && P.a !== "R" && !isV(F.a) && a.phones.length > 2) {
-          L.ipa = ""; rule = "省音"; note = `辅音之间的 ${L.a.toLowerCase()} 通常省略不发`;
+          L.ipa = "";
+          rule = "同辅音合并";
+          note = `两个 ${F.ipa} 只发一次，稍微拉长`;
+        } else if (
+          (L.a === "T" || L.a === "D") &&
+          P &&
+          !isV(P.a) &&
+          P.a !== "R" &&
+          !isV(F.a) &&
+          a.phones.length > 2
+        ) {
+          L.ipa = "";
+          rule = "省音";
+          note = `辅音之间的 ${L.a.toLowerCase()} 通常省略不发`;
         } else if (STOPS.has(L.a) && (STOPS.has(F.a) || F.a === "CH" || F.a === "JH")) {
-          L.ipa = L.ipa + "̚"; rule = "不完全爆破"; note = `${L.ipa.replace("̚", "")} 只做口型、不送气，紧接下一个辅音`;
+          L.ipa = L.ipa + "̚";
+          rule = "不完全爆破";
+          note = `${L.ipa.replace("̚", "")} 只做口型、不送气，紧接下一个辅音`;
         }
         if (rule) {
           joins[i] = rule === "不完全爆破" || rule === "省音" ? " " : "‿";
-          linking.push({ type: "linking", span: text.slice(a.start, b.end), _i: i, _a: a, _b: b, rule, note, local: true });
+          linking.push({
+            type: "linking",
+            span: text.slice(a.start, b.end),
+            _i: i,
+            _a: a,
+            _b: b,
+            rule,
+            note,
+            local: true,
+          });
         }
       }
       for (const t of toks) {
         if (t.weak && !t.noNote && WEAK_NOTE[t.lower] && !weakSeen.has(t.lower) && weakSeen.size < 4) {
           weakSeen.add(t.lower);
-          linking.push({ type: "linking", span: t.orig, _a: t, rule: "弱读", note: WEAK_NOTE[t.lower], local: true });
+          linking.push({
+            type: "linking",
+            span: t.orig,
+            _a: t,
+            rule: "弱读",
+            note: WEAK_NOTE[t.lower],
+            local: true,
+          });
         }
       }
 
       stdParts.push(toks.map((t) => (t.citation ? wordIPA(t.citation) : t.lower)).join(" "));
-      linkParts.push(toks.map((t, i) => (t.phones ? wordIPA(t.phones, !t.weak) : t.lower) + (i < toks.length - 1 ? joins[i] : "")).join(""));
+      linkParts.push(
+        toks
+          .map(
+            (t, i) =>
+              (t.phones ? wordIPA(t.phones, !t.weak) : t.lower) + (i < toks.length - 1 ? joins[i] : ""),
+          )
+          .join(""),
+      );
     }
 
     for (const l of linking) {
       const ip = (t) => (t.phones ? wordIPA(t.phones, !t.weak) : t.lower);
-      l.ipa = l._b ? ip(l._a) + (l.rule === "不完全爆破" || l.rule === "省音" ? " " : "‿") + ip(l._b) : ip(l._a);
-      delete l._a; delete l._b; delete l._i;
+      l.ipa = l._b
+        ? ip(l._a) + (l.rule === "不完全爆破" || l.rule === "省音" ? " " : "‿") + ip(l._b)
+        : ip(l._a);
+      delete l._a;
+      delete l._b;
+      delete l._i;
     }
     linking.sort((x, y) => (x.rule === "弱读") - (y.rule === "弱读"));
-    const oov = [...new Set(phrases.flat().map((t) => norm(t.orig)).filter((w) => !pronOf(w) && !pronOf(lemmaOf(w))))];
+    const oov = [
+      ...new Set(
+        phrases
+          .flat()
+          .map((t) => norm(t.orig))
+          .filter((w) => !pronOf(w) && !pronOf(lemmaOf(w))),
+      ),
+    ];
     return {
       ipa: { type: "ipa", standard: stdParts.join(" | "), linked: linkParts.join(" | "), local: true },
       oov,
@@ -226,12 +443,17 @@
   g.FTPhon = {
     async load(url, extraUrl) {
       if (D) return;
-      const [d, extra] = await Promise.all([fetch(url).then((r) => r.json()), extraUrl ? fetch(extraUrl).then((r) => r.json()) : {}]);
+      const [d, extra] = await Promise.all([
+        fetch(url).then((r) => r.json()),
+        extraUrl ? fetch(extraUrl).then((r) => r.json()) : {},
+      ]);
       d.p = Object.assign(extra, d.p);
       D = d;
     },
     arpaToIpa,
-    get ready() { return !!D; },
+    get ready() {
+      return !!D;
+    },
     analyze,
     lookup: (w) => (D ? lookup(w) : null),
   };

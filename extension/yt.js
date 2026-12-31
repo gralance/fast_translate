@@ -4,11 +4,20 @@
 
   let enabled = true;
   let fontAdj = -8;
-  chrome.storage.local.get({ ytBi: true, ytFontAdj: "-8" }, (s) => { enabled = s.ytBi; fontAdj = +s.ytFontAdj || 0; paintBtn(); });
-  chrome.storage.onChanged.addListener((c) => { if (c.ytFontAdj) fontAdj = +c.ytFontAdj.newValue || 0; });
+  chrome.storage.local.get({ ytBi: true, ytFontAdj: "-8" }, (s) => {
+    enabled = s.ytBi;
+    fontAdj = +s.ytFontAdj || 0;
+    paintBtn();
+  });
+  chrome.storage.onChanged.addListener((c) => {
+    if (c.ytFontAdj) fontAdj = +c.ytFontAdj.newValue || 0;
+  });
 
   const st = { vid: null, key: null, sents: [], zh: [], lang: "" };
-  const vidNow = () => new URL(location.href).searchParams.get("v") || (location.pathname.match(/\/shorts\/([\w-]+)/) || [])[1] || null;
+  const vidNow = () =>
+    new URL(location.href).searchParams.get("v") ||
+    (location.pathname.match(/\/shorts\/([\w-]+)/) || [])[1] ||
+    null;
 
   function eventsXml(xml) {
     const doc = new DOMParser().parseFromString(xml, "text/xml");
@@ -18,33 +27,56 @@
       const t0 = isSrv1 ? +p.getAttribute("start") * 1000 : +p.getAttribute("t");
       const d = isSrv1 ? +p.getAttribute("dur") * 1000 : +p.getAttribute("d");
       const ss = p.querySelectorAll("s");
-      if (ss.length) for (const s of ss) { const tx = s.textContent.trim(); if (tx) toks.push({ startMs: t0 + +(s.getAttribute("t") || 0), endMs: t0 + d, text: tx }); }
-      else { const tx = p.textContent.replace(/\s+/g, " ").trim(); if (tx) toks.push({ startMs: t0, endMs: t0 + d, text: tx, line: true }); }
+      if (ss.length)
+        for (const s of ss) {
+          const tx = s.textContent.trim();
+          if (tx) toks.push({ startMs: t0 + +(s.getAttribute("t") || 0), endMs: t0 + d, text: tx });
+        }
+      else {
+        const tx = p.textContent.replace(/\s+/g, " ").trim();
+        if (tx) toks.push({ startMs: t0, endMs: t0 + d, text: tx, line: true });
+      }
     }
     return toks;
   }
-  const parseEvents = (body) => (body.trim().startsWith("{") ? FTSegment.eventsFromJson3(JSON.parse(body)) : eventsXml(body));
+  const parseEvents = (body) =>
+    body.trim().startsWith("{") ? FTSegment.eventsFromJson3(JSON.parse(body)) : eventsXml(body);
   const isChineseTrack = (lang) => /^(zh|yue)/i.test(lang);
 
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data?.__ftTimedtext) return;
     const { url, body } = e.data.__ftTimedtext;
-    let u; try { u = new URL(url, location.origin); } catch { return; }
-    const v = u.searchParams.get("v"), lang = u.searchParams.get("lang") || "", tlang = u.searchParams.get("tlang");
+    let u;
+    try {
+      u = new URL(url, location.origin);
+    } catch {
+      return;
+    }
+    const v = u.searchParams.get("v"),
+      lang = u.searchParams.get("lang") || "",
+      tlang = u.searchParams.get("tlang");
     if (v && v !== vidNow()) return;
     const key = `${v}|${lang}|${u.searchParams.get("kind") || ""}|${tlang || ""}`;
     if (key === st.key) return;
-    if (tlang || !lang) { reset(v); st.key = key; return; }
+    if (tlang || !lang) {
+      reset(v);
+      st.key = key;
+      return;
+    }
     const traceId = FTTrace.newId("yt");
     let sents;
-    try { sents = FTSegment.segmentCaptions(parseEvents(body), lang); }
-    catch (err) {
+    try {
+      sents = FTSegment.segmentCaptions(parseEvents(body), lang);
+    } catch (err) {
       FTTrace.error("yt", traceId, "caption segmentation failed, showing native captions", err);
-      reset(v); st.key = key; return;
+      reset(v);
+      st.key = key;
+      return;
     }
     if (!sents.length) return;
     reset(v);
-    st.key = key; st.lang = lang;
+    st.key = key;
+    st.lang = lang;
     st.sents = sents;
     st.zh = new Array(sents.length).fill(null);
     FTTrace.step("yt", traceId, "captions segmented", { lang, sentences: sents.length });
@@ -55,21 +87,29 @@
   async function translateAll(key) {
     const v = video();
     const t = (v?.currentTime || 0) * 1000;
-    const order = st.sents.map((s, i) => i).sort((a, b) => {
-      const da = st.sents[a].startMs >= t - 5000 ? st.sents[a].startMs - t : 1e12 + t - st.sents[a].startMs;
-      const db = st.sents[b].startMs >= t - 5000 ? st.sents[b].startMs - t : 1e12 + t - st.sents[b].startMs;
-      return da - db;
-    });
+    const order = st.sents
+      .map((s, i) => i)
+      .sort((a, b) => {
+        const da = st.sents[a].startMs >= t - 5000 ? st.sents[a].startMs - t : 1e12 + t - st.sents[a].startMs;
+        const db = st.sents[b].startMs >= t - 5000 ? st.sents[b].startMs - t : 1e12 + t - st.sents[b].startMs;
+        return da - db;
+      });
     const title = document.title.replace(/ - YouTube$/, "");
     for (let i = 0; i < order.length; i += 10) {
       if (st.key !== key) return;
       const ids = order.slice(i, i + 10).sort((a, b) => a - b);
       try {
         const texts = ids.map((j) => st.sents[j].text);
-        const out = isChineseTrack(st.lang) ? await toTaiwanOnly(texts) : await FTBi.translate(texts, { context: `YouTube 影片字幕，标题：${title}` });
+        const out = isChineseTrack(st.lang)
+          ? await toTaiwanOnly(texts)
+          : await FTBi.translate(texts, { context: `YouTube 影片字幕，标题：${title}` });
         if (st.key !== key) return;
         ids.forEach((j, k) => (st.zh[j] = out[k] || ""));
-      } catch (e) { console.warn("[ft:yt] 字幕翻译失败", e); showError(e.message); return; }
+      } catch (e) {
+        console.warn("[ft:yt] 字幕翻译失败", e);
+        showError(e.message);
+        return;
+      }
     }
   }
 
@@ -80,7 +120,11 @@
   }
 
   function reset(v) {
-    st.vid = v; st.key = null; st.sents = []; st.zh = []; st.last = -2;
+    st.vid = v;
+    st.key = null;
+    st.sents = [];
+    st.zh = [];
+    st.last = -2;
     errMsg = "";
     if (box) box.hidden = true;
     document.documentElement.classList.remove("ft-yt-on");
@@ -98,33 +142,55 @@
   .ft-yt-btn.off{opacity:.45;text-decoration:line-through}`;
   document.documentElement.append(css);
 
-  let box = null, errMsg = "";
+  let box = null,
+    errMsg = "";
   const video = () => document.querySelector("#movie_player video, video.html5-main-video");
   const player = () => document.querySelector("#movie_player");
   const ccOn = () => document.querySelector(".ytp-subtitles-button")?.getAttribute("aria-pressed") === "true";
-  function showError(m) { errMsg = m; st.last = -2; }
+  function showError(m) {
+    errMsg = m;
+    st.last = -2;
+  }
 
   function ensureBox(p) {
     if (box?.isConnected && box.parentElement === p) return box;
     box = document.createElement("div");
     box.className = "ft-yt";
-    for (const c of ["en", "zh", "err"]) { const d = document.createElement("div"); d.className = c; d.append(document.createElement("span")); box.append(d); }
+    for (const c of ["en", "zh", "err"]) {
+      const d = document.createElement("div");
+      d.className = c;
+      d.append(document.createElement("span"));
+      box.append(d);
+    }
     p.append(box);
     return box;
   }
 
   function find(t) {
-    const a = st.sents; let lo = 0, hi = a.length - 1, ans = -1;
-    while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m].startMs <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
+    const a = st.sents;
+    let lo = 0,
+      hi = a.length - 1,
+      ans = -1;
+    while (lo <= hi) {
+      const m = (lo + hi) >> 1;
+      if (a[m].startMs <= t) {
+        ans = m;
+        lo = m + 1;
+      } else hi = m - 1;
+    }
     return ans >= 0 && t < a[ans].endMs ? ans : -1;
   }
 
   function tick() {
-    const p = player(), v = video();
+    const p = player(),
+      v = video();
     if (st.vid && st.vid !== vidNow()) reset(vidNow());
     const active = enabled && p && v && st.sents.length && ccOn();
     document.documentElement.classList.toggle("ft-yt-on", !!active);
-    if (!active) { if (box) box.hidden = true; return; }
+    if (!active) {
+      if (box) box.hidden = true;
+      return;
+    }
     const b = ensureBox(p);
     b.hidden = false;
     layoutBox(b, p);
@@ -164,7 +230,12 @@
     btn = document.createElement("button");
     btn.className = "ytp-button ft-yt-btn";
     btn.textContent = "双";
-    btn.onclick = () => { enabled = !enabled; chrome.storage.local.set({ ytBi: enabled }); paintBtn(); st.last = -2; };
+    btn.onclick = () => {
+      enabled = !enabled;
+      chrome.storage.local.set({ ytBi: enabled });
+      paintBtn();
+      st.last = -2;
+    };
     rc.prepend(btn);
     paintBtn();
   }, 1000);

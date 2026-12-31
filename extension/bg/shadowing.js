@@ -22,7 +22,9 @@ function evalHint(text, ref) {
     ref.standard && `参考美式音标：/${ref.standard}/`,
     ref.linked && `预期连读：/${ref.linked}/`,
     ref.linking?.length && `连音点：${ref.linking.map((l) => `${l.span}（${l.rule}）`).join("、")}`,
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 async function evaluate(text, ref, wavB64) {
@@ -33,10 +35,13 @@ async function evaluate(text, ref, wavB64) {
     modalities: ["text"],
     messages: [
       { role: "system", content: EVAL_PROMPT },
-      { role: "user", content: [
-        { type: "input_audio", input_audio: { data: wavB64, format: "wav" } },
-        { type: "text", text: evalHint(text, ref) },
-      ] },
+      {
+        role: "user",
+        content: [
+          { type: "input_audio", input_audio: { data: wavB64, format: "wav" } },
+          { type: "text", text: evalHint(text, ref) },
+        ],
+      },
     ],
   };
   let last = "";
@@ -52,15 +57,21 @@ async function evaluate(text, ref, wavB64) {
 
 function recordingProblem(r) {
   if (r.seconds >= 0.5) return null;
-  if (r.rawSeconds < 0.5) return `录音模块没有收到任何音频（录到 ${r.rawSeconds.toFixed(1)} 秒，AudioContext：${r.ctxState}）。请重新载入扩展再试。`;
-  if (r.peak < 0.002) return `录到 ${r.rawSeconds.toFixed(1)} 秒但几乎全是静音（峰值 ${r.peak.toFixed(4)}）：Chrome 可能用了错误的麦克风，或 macOS 没允许 Chrome 使用麦克风。`;
+  if (r.rawSeconds < 0.5)
+    return `录音模块没有收到任何音频（录到 ${r.rawSeconds.toFixed(1)} 秒，AudioContext：${r.ctxState}）。请重新载入扩展再试。`;
+  if (r.peak < 0.002)
+    return `录到 ${r.rawSeconds.toFixed(1)} 秒但几乎全是静音（峰值 ${r.peak.toFixed(4)}）：Chrome 可能用了错误的麦克风，或 macOS 没允许 Chrome 使用麦克风。`;
   return `声音太短（${r.seconds.toFixed(1)} 秒，峰值 ${r.peak.toFixed(3)}），请念完整句再按结束。`;
 }
 
 async function handleRecStart(post) {
   try {
     const r = await toOffscreen({ type: "rec-start" });
-    post({ type: "rec", state: r?.ok ? "recording" : "error", error: r?.error || (r ? undefined : "录音模块没有回应") });
+    post({
+      type: "rec",
+      state: r?.ok ? "recording" : "error",
+      error: r?.error || (r ? undefined : "录音模块没有回应"),
+    });
   } catch (e) {
     console.warn(LOG, "rec-start failed", e);
     post({ type: "rec", state: "error", error: "无法启动录音：" + errText(e) });
@@ -74,10 +85,22 @@ async function handleRecStop(msg, post) {
   if (problem) return post({ type: "rec", state: "error", error: problem });
   post({ type: "rec", state: "scoring" });
   try {
-    console.log(LOG, "rec", { seconds: r.seconds, raw: r.rawSeconds, peak: r.peak, ctx: r.ctxState, kb: Math.round(r.b64.length * 0.75 / 1024) });
+    console.log(LOG, "rec", {
+      seconds: r.seconds,
+      raw: r.rawSeconds,
+      peak: r.peak,
+      ctx: r.ctxState,
+      kb: Math.round((r.b64.length * 0.75) / 1024),
+    });
     const result = await evaluate(msg.text, msg.ref || {}, r.b64);
     post({ type: "score", result });
-    FTStore.put("attempts", null, { ts: Date.now(), text: msg.text, overall: result.overall, scores: result.scores, patterns: result.patterns || [] });
+    FTStore.put("attempts", null, {
+      ts: Date.now(),
+      text: msg.text,
+      overall: result.overall,
+      scores: result.scores,
+      patterns: result.patterns || [],
+    });
   } catch (e) {
     console.warn(LOG, "evaluate failed", e);
     const info = ` （录音 ${r.seconds.toFixed(1)} 秒，峰值 ${r.peak?.toFixed(3)}，可按「▶ 我的录音」确认有没有声音）`;
@@ -85,4 +108,9 @@ async function handleRecStop(msg, post) {
   }
 }
 
-const stopRecording = () => withTimeout(chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }), OFFSCREEN_TIMEOUT_MS, "offscreen rec-stop");
+const stopRecording = () =>
+  withTimeout(
+    chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }),
+    OFFSCREEN_TIMEOUT_MS,
+    "offscreen rec-stop",
+  );

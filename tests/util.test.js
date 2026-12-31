@@ -10,7 +10,10 @@ require(path.join(__dirname, "../extension/lib/bitrans.js"));
 const { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject } = globalThis.FTUtil;
 
 test("escapeHtml escapes all HTML-significant characters", () => {
-  assert.strictEqual(escapeHtml(`<a href="x">'&'</a>`), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  assert.strictEqual(
+    escapeHtml(`<a href="x">'&'</a>`),
+    "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;",
+  );
   assert.strictEqual(escapeHtml(null), "");
   assert.strictEqual(escapeHtml(42), "42");
 });
@@ -22,7 +25,8 @@ test("bytesToBase64 matches Buffer for large inputs (chunked)", () => {
 
 test("LRU evicts least recently used", () => {
   const c = new LRU(2);
-  c.set("a", 1); c.set("b", 2);
+  c.set("a", 1);
+  c.set("b", 2);
   c.get("a");
   c.set("c", 3);
   assert.strictEqual(c.get("b"), undefined);
@@ -33,7 +37,11 @@ test("LRU evicts least recently used", () => {
 });
 
 test("splitLines reassembles lines across chunk boundaries", async () => {
-  async function* chunks() { yield '{"a":'; yield '1}\n{"b"'; yield ':2}\nlast'; }
+  async function* chunks() {
+    yield '{"a":';
+    yield '1}\n{"b"';
+    yield ":2}\nlast";
+  }
   const out = [];
   for await (const l of splitLines(chunks())) out.push(l);
   assert.deepStrictEqual(out, ['{"a":1}', '{"b":2}', "last"]);
@@ -67,14 +75,28 @@ test("FTBi.needsTranslation", () => {
 
 test("organizeLinking: dedupes pairs and weak forms, groups weak forms separately", () => {
   const items = [
-    { span: "the", rule: "弱读" }, { span: "picked it", rule: "连读" }, { span: "of", rule: "弱读" },
-    { span: "The", rule: "弱读" }, { span: "picked  it", rule: "连读" }, { span: "picked it", rule: "闪音" }, { span: "to", rule: "弱读" },
+    { span: "the", rule: "弱读" },
+    { span: "picked it", rule: "连读" },
+    { span: "of", rule: "弱读" },
+    { span: "The", rule: "弱读" },
+    { span: "picked  it", rule: "连读" },
+    { span: "picked it", rule: "闪音" },
+    { span: "to", rule: "弱读" },
   ];
   const { FTUtil } = globalThis;
   const { main, weak } = FTUtil.organizeLinking(items);
-  assert.deepEqual(main.map((x) => `${x.item.span}|${x.item.rule}`), ["picked it|连读", "picked it|闪音"]);
-  assert.deepEqual(weak.map((x) => x.item.span), ["the", "of", "to"]);
-  assert.deepEqual(weak.map((x) => x.i), [0, 2, 6]);
+  assert.deepEqual(
+    main.map((x) => `${x.item.span}|${x.item.rule}`),
+    ["picked it|连读", "picked it|闪音"],
+  );
+  assert.deepEqual(
+    weak.map((x) => x.item.span),
+    ["the", "of", "to"],
+  );
+  assert.deepEqual(
+    weak.map((x) => x.i),
+    [0, 2, 6],
+  );
   assert.equal(FTUtil.organizeLinking(items, { showWeak: false }).weak.length, 0);
   assert.deepEqual(FTUtil.organizeLinking(undefined), { main: [], weak: [] });
 });
@@ -100,7 +122,11 @@ test("redactSecrets never leaks the API key anywhere in a debug report", () => {
 
 test("redactSecrets also masks the custom endpoint key (non-sk format) everywhere", () => {
   const key = "gsk_customGroqStyleKey987654321";
-  const report = { settings: { customKey: key, customBaseUrl: "http://localhost:11434/v1" }, errors: [{ message: `401 bad key ${key}` }], traces: [{ steps: [{ step: "x " + key }] }] };
+  const report = {
+    settings: { customKey: key, customBaseUrl: "http://localhost:11434/v1" },
+    errors: [{ message: `401 bad key ${key}` }],
+    traces: [{ steps: [{ step: "x " + key }] }],
+  };
   const out = globalThis.FTUtil.redactSecrets(report, [key]);
   assert.ok(!JSON.stringify(out).includes(key));
   assert.strictEqual(out.settings.customKey, `set (${key.length} chars)`);

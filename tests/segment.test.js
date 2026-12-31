@@ -10,12 +10,14 @@ const NOISE = /^[[(（［【♪].*[\])）］】♪]$/;
 
 test("English output is identical to the 0.7 splitter (golden captured before the refactor)", () => {
   const golden = require(path.join(FIX, "en-golden.json"));
-  for (const name of Object.keys(golden)) assert.deepStrictEqual(segmentCaptions(events(name), "en"), golden[name], name);
+  for (const name of Object.keys(golden))
+    assert.deepStrictEqual(segmentCaptions(events(name), "en"), golden[name], name);
 });
 
 test("ja / ko / zh golden outputs", () => {
   const golden = require(path.join(FIX, "cjk-golden.json"));
-  for (const name of Object.keys(golden)) assert.deepStrictEqual(segmentCaptions(events(name), name.slice(0, 2)), golden[name], name);
+  for (const name of Object.keys(golden))
+    assert.deepStrictEqual(segmentCaptions(events(name), name.slice(0, 2)), golden[name], name);
 });
 
 test("Japanese manual captions split at 。 even inside one caption line", () => {
@@ -42,11 +44,27 @@ test("mixed Japanese + Latin words: no space added at the seam", () => {
   assert.ok(out.some((t) => t.includes("今日はYouTubeの")));
 });
 
-for (const [name, lang] of [["ja-manual", "ja"], ["ja-asr", "ja"], ["ja-mixed-asr", "ja"], ["ko-asr", "ko"], ["zh-manual", "zh"], ["en-asr", "en"], ["en-manual", "en"]]) {
+for (const [name, lang] of [
+  ["ja-manual", "ja"],
+  ["ja-asr", "ja"],
+  ["ja-mixed-asr", "ja"],
+  ["ko-asr", "ko"],
+  ["zh-manual", "zh"],
+  ["en-asr", "en"],
+  ["en-manual", "en"],
+]) {
   test(`invariants: ${name}`, () => {
     const ev = events(name);
     const out = segmentCaptions(ev, lang);
-    assert.strictEqual(squash(out.map((s) => s.text).join("")), squash(ev.filter((e) => !NOISE.test(e.text)).map((e) => e.text).join("")));
+    assert.strictEqual(
+      squash(out.map((s) => s.text).join("")),
+      squash(
+        ev
+          .filter((e) => !NOISE.test(e.text))
+          .map((e) => e.text)
+          .join(""),
+      ),
+    );
     for (let i = 0; i < out.length; i++) {
       assert.ok(out[i].startMs <= out[i].endMs, `start ≤ end at ${i}`);
       if (i) assert.ok(out[i - 1].startMs <= out[i].startMs, `monotonic start at ${i}`);
@@ -58,17 +76,32 @@ for (const [name, lang] of [["ja-manual", "ja"], ["ja-asr", "ja"], ["ja-mixed-as
 test("edge cases: empty, single event, overlapping and unsorted times, entities, noise only", () => {
   assert.deepStrictEqual(segmentCaptions([], "ja"), []);
   assert.deepStrictEqual(segmentCaptions(null, "ja"), []);
-  assert.deepStrictEqual(segmentCaptions([{ text: "こんにちは", startMs: 100, endMs: 900 }], "ja"), [{ text: "こんにちは", startMs: 100, endMs: 900 }]);
-  const ov = segmentCaptions([{ text: "二番目", startMs: 500, endMs: 3000 }, { text: "一番目", startMs: 0, endMs: 2000 }], "ja");
+  assert.deepStrictEqual(segmentCaptions([{ text: "こんにちは", startMs: 100, endMs: 900 }], "ja"), [
+    { text: "こんにちは", startMs: 100, endMs: 900 },
+  ]);
+  const ov = segmentCaptions(
+    [
+      { text: "二番目", startMs: 500, endMs: 3000 },
+      { text: "一番目", startMs: 0, endMs: 2000 },
+    ],
+    "ja",
+  );
   assert.strictEqual(ov.map((s) => s.text).join(""), "一番目二番目");
   assert.ok(ov.every((s, i) => s.startMs <= s.endMs && (!i || ov[i - 1].startMs <= s.startMs)));
   assert.strictEqual(segmentCaptions([{ text: "A &amp; B", startMs: 0, endMs: 500 }], "ko")[0].text, "A & B");
-  assert.deepStrictEqual(segmentCaptions([{ text: "［音楽］", startMs: 0, endMs: 500, line: true }], "ja"), []);
+  assert.deepStrictEqual(
+    segmentCaptions([{ text: "［音楽］", startMs: 0, endMs: 500, line: true }], "ja"),
+    [],
+  );
 });
 
 test("a long unpunctuated run is capped (time and chars) without cutting inside Korean words", () => {
   const vocab = ["저는", "오늘", "학교에", "가서", "친구를", "만났습니다만"];
-  const ev = Array.from({ length: 60 }, (_, i) => ({ text: vocab[i % 6], startMs: i * 300, endMs: i * 300 + 300 }));
+  const ev = Array.from({ length: 60 }, (_, i) => ({
+    text: vocab[i % 6],
+    startMs: i * 300,
+    endMs: i * 300 + 300,
+  }));
   const out = segmentCaptions(ev, "ko");
   for (const s of out) {
     assert.ok(squash(s.text).length <= LIMITS.MAX_CHARS);

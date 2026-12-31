@@ -14,7 +14,9 @@
   }
 
   function toDataUrl(obj) {
-    return "data:application/json;base64," + FTUtil.bytesToBase64(new TextEncoder().encode(JSON.stringify(obj)));
+    return (
+      "data:application/json;base64," + FTUtil.bytesToBase64(new TextEncoder().encode(JSON.stringify(obj)))
+    );
   }
 
   async function prune() {
@@ -22,9 +24,16 @@
     const cutoff = Date.now() - KEEP_DAYS * DAY;
     const keep = [];
     for (const b of ft_backups) {
-      if (b.ts >= cutoff) { keep.push(b); continue; }
-      try { await chrome.downloads.removeFile(b.id); } catch {}
-      try { await chrome.downloads.erase({ id: b.id }); } catch {}
+      if (b.ts >= cutoff) {
+        keep.push(b);
+        continue;
+      }
+      try {
+        await chrome.downloads.removeFile(b.id);
+      } catch {}
+      try {
+        await chrome.downloads.erase({ id: b.id });
+      } catch {}
     }
     await chrome.storage.local.set({ ft_backups: keep });
   }
@@ -54,7 +63,8 @@
 
   async function restore(obj) {
     if (obj?.app !== "FastTranslate" || !obj.data) throw new Error("不是 FastTranslate 备份档");
-    for (const st of STORES) for (const [k, v] of obj.data[st] || []) await FTStore.put(st, st === "attempts" ? null : k, v);
+    for (const st of STORES)
+      for (const [k, v] of obj.data[st] || []) await FTStore.put(st, st === "attempts" ? null : k, v);
     if (obj.settings) await chrome.storage.local.set(obj.settings);
   }
 

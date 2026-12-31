@@ -5,7 +5,8 @@ function pickTts(s) {
   return "system";
 }
 
-const TTS_INSTR = "Speak in a natural General American accent at a relaxed conversational pace, with natural connected speech (linking, flapping, reductions) like a native speaker.";
+const TTS_INSTR =
+  "Speak in a natural General American accent at a relaxed conversational pace, with natural connected speech (linking, flapping, reductions) like a native speaker.";
 const FALLBACK_AUDIO_MODEL = "gpt-audio-1.5";
 
 async function synthOpenAIAudio(text, rate, model, s) {
@@ -15,7 +16,10 @@ async function synthOpenAIAudio(text, rate, model, s) {
     modalities: ["text", "audio"],
     audio: { voice: s.openaiVoice, format: "mp3" },
     messages: [
-      { role: "system", content: `You are a text-to-speech reader. Read the user's text aloud EXACTLY as written, word for word. Do not add, omit, answer or comment. ${TTS_INSTR} ${pace}` },
+      {
+        role: "system",
+        content: `You are a text-to-speech reader. Read the user's text aloud EXACTLY as written, word for word. Do not add, omit, answer or comment. ${TTS_INSTR} ${pace}`,
+      },
       { role: "user", content: text },
     ],
   });
@@ -62,7 +66,9 @@ function synth(text, rate, s) {
 let creatingOffscreen;
 async function resetOffscreen() {
   if (!(await chrome.offscreen.hasDocument?.().catch(() => false))) return false;
-  await chrome.offscreen.closeDocument().catch((e) => console.warn(LOG, "close offscreen failed", errText(e)));
+  await chrome.offscreen
+    .closeDocument()
+    .catch((e) => console.warn(LOG, "close offscreen failed", errText(e)));
   creatingOffscreen = null;
   return true;
 }
@@ -73,40 +79,59 @@ async function ensureOffscreen() {
     reasons: ["AUDIO_PLAYBACK", "USER_MEDIA"],
     justification: "播放英文朗读音频、跟读录音、常驻本地词典",
   });
-  try { await creatingOffscreen; }
-  catch (e) { if (!/single offscreen|already/i.test(errText(e))) throw e; }
-  finally { creatingOffscreen = null; }
+  try {
+    await creatingOffscreen;
+  } catch (e) {
+    if (!/single offscreen|already/i.test(errText(e))) throw e;
+  } finally {
+    creatingOffscreen = null;
+  }
 }
 
 async function toOffscreen(msg) {
   for (let attempt = 0; attempt < 2; attempt++) {
     await ensureOffscreen();
     try {
-      const r = await withTimeout(chrome.runtime.sendMessage({ target: "offscreen", ...msg }), OFFSCREEN_TIMEOUT_MS, `offscreen ${msg.type}`);
+      const r = await withTimeout(
+        chrome.runtime.sendMessage({ target: "offscreen", ...msg }),
+        OFFSCREEN_TIMEOUT_MS,
+        `offscreen ${msg.type}`,
+      );
       if (r !== undefined) return r;
-    } catch (e) { console.warn(LOG, "offscreen", msg.type, "attempt", attempt + 1, "failed:", errText(e)); if (attempt) throw e; }
+    } catch (e) {
+      console.warn(LOG, "offscreen", msg.type, "attempt", attempt + 1, "failed:", errText(e));
+      if (attempt) throw e;
+    }
     await new Promise((r) => setTimeout(r, 150));
   }
   return undefined;
 }
 
 async function pauseAudio(paused) {
-  if (paused) chrome.tts.pause(); else chrome.tts.resume();
-  if (await chrome.offscreen.hasDocument?.()) await toOffscreen({ type: paused ? "pause" : "resume" }).catch((e) => console.warn(LOG, "offscreen pause/resume failed", errText(e)));
+  if (paused) chrome.tts.pause();
+  else chrome.tts.resume();
+  if (await chrome.offscreen.hasDocument?.())
+    await toOffscreen({ type: paused ? "pause" : "resume" }).catch((e) =>
+      console.warn(LOG, "offscreen pause/resume failed", errText(e)),
+    );
 }
 const cardPorts = new Set();
 const notifyAudioEnded = () => cardPorts.forEach((post) => post({ type: "audio-ended" }));
 
 async function stopAudio() {
   chrome.tts.stop();
-  if (await chrome.offscreen.hasDocument?.()) chrome.runtime.sendMessage({ target: "offscreen", type: "stop" }).catch((e) => console.warn(LOG, "offscreen stop failed", errText(e)));
+  if (await chrome.offscreen.hasDocument?.())
+    chrome.runtime
+      .sendMessage({ target: "offscreen", type: "stop" })
+      .catch((e) => console.warn(LOG, "offscreen stop failed", errText(e)));
 }
 
 const isRealtime = (s) => pickTts(s) === "openai" && s.openaiTtsModel.startsWith("gpt-realtime");
 let ephemeralKey = null;
 async function getEphemeralKey(s) {
   const now = Date.now() / 1000;
-  if (ephemeralKey && ephemeralKey.apiKey === s.openaiKey && ephemeralKey.exp - now > 60) return ephemeralKey.value;
+  if (ephemeralKey && ephemeralKey.apiKey === s.openaiKey && ephemeralKey.exp - now > 60)
+    return ephemeralKey.value;
   const res = await openaiPost("realtime/client_secrets", s, {
     expires_after: { anchor: "created_at", seconds: 600 },
     session: { type: "realtime", model: s.openaiTtsModel },
@@ -118,8 +143,14 @@ async function getEphemeralKey(s) {
 }
 
 async function realtimeMsg(type, text, rate, s) {
-  const base = { type, text, rate, model: s.openaiTtsModel, voice: s.openaiVoice,
-    key: `rt|${s.openaiTtsModel}|${s.openaiVoice}|${rate}|${text}` };
+  const base = {
+    type,
+    text,
+    rate,
+    model: s.openaiTtsModel,
+    voice: s.openaiVoice,
+    key: `rt|${s.openaiTtsModel}|${s.openaiVoice}|${rate}|${text}`,
+  };
   let r = await toOffscreen(base);
   if (r?.needKey) r = await toOffscreen({ ...base, ek: await getEphemeralKey(s) });
   if (!r?.ok) throw new Error(r?.error || "Realtime：offscreen 没有回应");
@@ -150,12 +181,21 @@ async function speak(text, rate) {
       console.warn(LOG, "cloud TTS failed, using system voice", e);
     }
   }
-  chrome.tts.speak(text, { lang: "en-US", rate, onEvent: (e) => { if (["end", "interrupted", "cancelled", "error"].includes(e.type)) notifyAudioEnded(); } });
+  chrome.tts.speak(text, {
+    lang: "en-US",
+    rate,
+    onEvent: (e) => {
+      if (["end", "interrupted", "cancelled", "error"].includes(e.type)) notifyAudioEnded();
+    },
+  });
   return { engine: "system", warn };
 }
 
 async function handleSpeak(msg, post) {
-  try { post({ type: "speaking", ...(await speak(msg.text, msg.rate || 1)) }); }
-  catch (e) { console.warn(LOG, "speak failed", e); post({ type: "error", message: errText(e) }); }
+  try {
+    post({ type: "speaking", ...(await speak(msg.text, msg.rate || 1)) });
+  } catch (e) {
+    console.warn(LOG, "speak failed", e);
+    post({ type: "error", message: errText(e) });
+  }
 }
-

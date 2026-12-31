@@ -27,7 +27,15 @@
     prefetchEnrich: true,
   });
 
-  const REMOVED = Object.freeze(["provider", "anthropicKey", "claudeModel", "googleKey", "voice", "biEngine", "trEngine"]);
+  const REMOVED = Object.freeze([
+    "provider",
+    "anthropicKey",
+    "claudeModel",
+    "googleKey",
+    "voice",
+    "biEngine",
+    "trEngine",
+  ]);
 
   function migrate(stored) {
     const set = {};

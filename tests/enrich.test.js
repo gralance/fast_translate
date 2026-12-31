@@ -20,7 +20,11 @@ test("vocabFromLocal caps the word count and defaults to the first sense", () =>
 });
 
 test("applyPicks: index, numeric string, custom gloss, out of range", () => {
-  const w = [{ senses: ["a", "b"], meaning: "a", pick: 0 }, { senses: ["x", "y"], meaning: "x", pick: 0 }, { senses: ["p", "q"], meaning: "p", pick: 0 }];
+  const w = [
+    { senses: ["a", "b"], meaning: "a", pick: 0 },
+    { senses: ["x", "y"], meaning: "x", pick: 0 },
+    { senses: ["p", "q"], meaning: "p", pick: 0 },
+  ];
   const out = E.applyPicks(w, { 1: 2, 2: "自訂", 3: 9 });
   assert.strictEqual(out[0].meaning, "b");
   assert.strictEqual(out[1].meaning, "自訂");
@@ -30,15 +34,35 @@ test("applyPicks: index, numeric string, custom gloss, out of range", () => {
 });
 
 test("parseLinking keeps only spans present in the text and restores original case", () => {
-  const items = E.parseLinking({ k: [{ s: "turns out", i: "tɝnzaʊt", r: "連讀", n: "x" }, { s: "not here", i: "" }] }, "It Turns out fine");
-  assert.deepStrictEqual(items.map((x) => x.span), ["Turns out"]);
+  const items = E.parseLinking(
+    {
+      k: [
+        { s: "turns out", i: "tɝnzaʊt", r: "連讀", n: "x" },
+        { s: "not here", i: "" },
+      ],
+    },
+    "It Turns out fine",
+  );
+  assert.deepStrictEqual(
+    items.map((x) => x.span),
+    ["Turns out"],
+  );
   assert.deepStrictEqual(E.parseLinking(null, "x"), []);
 });
 
 test("mergeLinking: LLM overrides the same span and adds new ones", () => {
-  const rules = [{ span: "turns out", rule: "連讀" }, { span: "out that", rule: "閃音" }];
-  const m = E.mergeLinking(rules, [{ span: "Out that", rule: "閃音+" }, { span: "in linear", rule: "連讀" }]);
-  assert.deepStrictEqual(m.map((x) => x.rule), ["連讀", "閃音+", "連讀"]);
+  const rules = [
+    { span: "turns out", rule: "連讀" },
+    { span: "out that", rule: "閃音" },
+  ];
+  const m = E.mergeLinking(rules, [
+    { span: "Out that", rule: "閃音+" },
+    { span: "in linear", rule: "連讀" },
+  ]);
+  assert.deepStrictEqual(
+    m.map((x) => x.rule),
+    ["連讀", "閃音+", "連讀"],
+  );
   assert.strictEqual(m[1].ai, true);
 });
 

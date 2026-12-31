@@ -9,12 +9,18 @@ const PAGE = `<!doctype html><meta charset=utf-8><title>ft upgrade</title><body 
 <p id=p3>An old map of the harbor hangs above the fireplace, and every visitor asks about the ships drawn along its edges.</p></body>`;
 
 export async function startStatic(html = PAGE) {
-  const srv = http.createServer((q, r) => { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(html); });
+  const srv = http.createServer((q, r) => {
+    r.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    r.end(html);
+  });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   return { srv, url: `http://127.0.0.1:${srv.address().port}/` };
 }
 export async function start404(port) {
-  const srv = http.createServer((q, r) => { r.writeHead(404, { "content-type": "application/json" }); r.end('{"error":"not found"}'); });
+  const srv = http.createServer((q, r) => {
+    r.writeHead(404, { "content-type": "application/json" });
+    r.end('{"error":"not found"}');
+  });
   await new Promise((r) => srv.listen(port, "127.0.0.1", r));
   return srv;
 }
@@ -28,15 +34,26 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
   let step = "start";
   const add = (name, ok, detail) => results.push({ name: `${tag}: ${name}`, ok, detail });
   try {
-    step = "L.exportExtension(ext, ref);"; L.exportExtension(ext, ref);
+    step = "L.exportExtension(ext, ref);";
+    L.exportExtension(ext, ref);
     L.patchForTest(ext, appPort);
     const { id, sw: oldSw } = await L.install(browser, ext, logs);
-    step = "const opt = await"; const opt = await browser.newPage();
+    step = "const opt = await";
+    const opt = await browser.newPage();
     await opt.goto(`chrome-extension://${id}/options.html`, { waitUntil: "load" });
-    await opt.evaluate(() => chrome.storage.local.set({ provider: "openai", openaiKey: "sk-test-fake-key-0000", trEngine: "local-7b", anthropicKey: "sk-ant-old", googleKey: "AIza-old" }));
+    await opt.evaluate(() =>
+      chrome.storage.local.set({
+        provider: "openai",
+        openaiKey: "sk-test-fake-key-0000",
+        trEngine: "local-7b",
+        anthropicKey: "sk-ant-old",
+        googleKey: "AIza-old",
+      }),
+    );
     await opt.close();
     const page = await browser.newPage();
-    step = "await page.goto(pageUrl"; await page.goto(pageUrl, { waitUntil: "load" });
+    step = "await page.goto(pageUrl";
+    await page.goto(pageUrl, { waitUntil: "load" });
     await L.waitReady(page).catch(() => {});
     await page.bringToFront();
     await L.dragSelect(page, "p", 0, 12);
@@ -46,29 +63,48 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     await page.screenshot({ path: path.join(shotDir, `${ref}-old.png`) });
     const oldVer = await oldSw.evaluate(() => chrome.runtime.getManifest().version);
 
-    step = "L.exportExtension(ext, null);"; L.exportExtension(ext, null);
+    step = "L.exportExtension(ext, null);";
+    L.exportExtension(ext, null);
     L.patchForTest(ext, appPort);
     const oldTarget = oldSw.target;
     await browser.installExtension(ext);
-    step = "const sw = await L.attachSw"; const sw = await L.attachSw(browser, id, logs, 15000, oldTarget);
+    step = "const sw = await L.attachSw";
+    const sw = await L.attachSw(browser, id, logs, 15000, oldTarget);
     await L.sleep(1500);
     const newVer = await sw.evaluate(() => chrome.runtime.getManifest().version);
-    const keyKept = (await sw.evaluate(() => chrome.storage.local.get("openaiKey"))).openaiKey === "sk-test-fake-key-0000";
-    add("reloaded in place, settings kept", (newVer !== oldVer || ref === "HEAD") && keyKept, `${oldVer} → ${newVer}, key kept=${keyKept}`);
+    const keyKept =
+      (await sw.evaluate(() => chrome.storage.local.get("openaiKey"))).openaiKey === "sk-test-fake-key-0000";
+    add(
+      "reloaded in place, settings kept",
+      (newVer !== oldVer || ref === "HEAD") && keyKept,
+      `${oldVer} → ${newVer}, key kept=${keyKept}`,
+    );
     const st = await sw.evaluate(() => chrome.storage.local.get(null));
     const gone = ["provider", "trEngine", "anthropicKey", "googleKey"].filter((k) => k in st);
-    add("settings migrated (local-7b → 7b, removed providers deleted)", st.localModel === "7b" && !gone.length, `localModel=${st.localModel} left=[${gone}]`);
+    add(
+      "settings migrated (local-7b → 7b, removed providers deleted)",
+      st.localModel === "7b" && !gone.length,
+      `localModel=${st.localModel} left=[${gone}]`,
+    );
 
     await page.bringToFront();
-    step = "let sel = await"; let sel = await L.dragSelect(page, "p", 1, 12);
+    step = "let sel = await";
+    let sel = await L.dragSelect(page, "p", 1, 12);
     let t0 = Date.now();
     const dotOk = await L.clickDot(page);
-    let r = dotOk ? await L.waitCard(page, (c) => c.visible && c.spinners === 0, 17000, t0) : { ok: false, card: {}, ms: 0 };
+    let r = dotOk
+      ? await L.waitCard(page, (c) => c.visible && c.spinners === 0, 17000, t0)
+      : { ok: false, card: {}, ms: 0 };
     await page.screenshot({ path: path.join(shotDir, `${ref}-open-tab.png`) });
-    add("already-open tab: dot shown", dotOk, `sel ${sel.length} chars; ${JSON.stringify(await L.dotState(page))}`);
+    add(
+      "already-open tab: dot shown",
+      dotOk,
+      `sel ${sel.length} chars; ${JSON.stringify(await L.dotState(page))}`,
+    );
     add("already-open tab: card finished (no spinner) with IPA", r.ok && !!r.card.ipa, summarize(r));
 
-    step = "const p2 ="; const p2 = await browser.newPage();
+    step = "const p2 =";
+    const p2 = await browser.newPage();
     await p2.goto(pageUrl, { waitUntil: "load" });
     await L.waitReady(p2);
     await p2.bringToFront();
@@ -79,7 +115,15 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     await p2.screenshot({ path: path.join(shotDir, `${ref}-fresh-tab.png`) });
     const c = r.card;
     add("fresh tab: IPA (dictionary) within 17 s", r.ok && !!c.ipa, summarize(r));
-    add("fresh tab: translation or clear error, no 〔诊断〕 timeout", r.ok && (L.cjkCount(c.tr) >= 4 || /課堂逐字稿|App|API|Key|Chrome/i.test(c.err) || /正在下載 Chrome 翻譯模型/.test(c.text || "")) && !/超时/.test(c.err), `tr=${c.tr} err=${c.err}`);
+    add(
+      "fresh tab: translation or clear error, no 〔诊断〕 timeout",
+      r.ok &&
+        (L.cjkCount(c.tr) >= 4 ||
+          /課堂逐字稿|App|API|Key|Chrome/i.test(c.err) ||
+          /正在下載 Chrome 翻譯模型/.test(c.text || "")) &&
+        !/超时/.test(c.err),
+      `tr=${c.tr} err=${c.err}`,
+    );
   } catch (e) {
     add("ran without exception", false, step + ": " + e.stack.split("\n").slice(0, 3).join(" | "));
   } finally {
@@ -90,17 +134,21 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
   }
 }
 
-export const summarize = (r) => `${r.ms} ms; tr="${(r.card.tr || "").slice(0, 40)}" err="${(r.card.err || "").slice(0, 160)}" ipa=${!!r.card.ipa} links=${r.card.links} spin=${r.card.spinners} cards=${r.card.cards}`;
+export const summarize = (r) =>
+  `${r.ms} ms; tr="${(r.card.tr || "").slice(0, 40)}" err="${(r.card.err || "").slice(0, 160)}" ipa=${!!r.card.ipa} links=${r.card.links} spin=${r.card.spinners} cards=${r.card.cards}`;
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const refs = process.argv.slice(2).length ? process.argv.slice(2) : ["a995454", "4fdf09a", "92f2981", "2e16b11"];
+  const refs = process.argv.slice(2).length
+    ? process.argv.slice(2)
+    : ["a995454", "4fdf09a", "92f2981", "2e16b11"];
   const shotDir = L.tmpDir("ft-e2e-shots-");
   const port = await L.freeBase(1);
   const stub = await start404(port);
   const { srv, url } = await startStatic();
   const results = [];
   for (const ref of refs) await runUpgrade({ ref, appPort: port, pageUrl: url, shotDir, results });
-  stub.close(); srv.close();
+  stub.close();
+  srv.close();
   for (const r of results) console.log(r.ok ? "PASS" : "FAIL", r.name, "—", r.detail);
   console.log("screenshots/logs:", shotDir);
   process.exit(results.every((r) => r.ok) ? 0 : 1);

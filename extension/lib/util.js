@@ -23,16 +23,21 @@
 
   function bytesToBase64(bytes) {
     let bin = "";
-    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(bin);
   }
 
   class LRU {
-    constructor(max) { this.max = max; this.map = new Map(); }
+    constructor(max) {
+      this.max = max;
+      this.map = new Map();
+    }
     get(k) {
       if (!this.map.has(k)) return undefined;
       const v = this.map.get(k);
-      this.map.delete(k); this.map.set(k, v);
+      this.map.delete(k);
+      this.map.set(k, v);
       return v;
     }
     set(k, v) {
@@ -40,7 +45,9 @@
       this.map.set(k, v);
       if (this.map.size > this.max) this.map.delete(this.map.keys().next().value);
     }
-    delete(k) { this.map.delete(k); }
+    delete(k) {
+      this.map.delete(k);
+    }
   }
 
   async function* splitLines(chunks) {
@@ -59,31 +66,56 @@
   function parseJsonLine(line) {
     line = line.trim();
     if (!line.startsWith("{")) return null;
-    try { return JSON.parse(line); } catch { return null; }
+    try {
+      return JSON.parse(line);
+    } catch {
+      return null;
+    }
   }
 
   function extractJsonObject(text) {
     const m = String(text || "").match(/\{[\s\S]*\}/);
     if (!m) return null;
-    try { return JSON.parse(m[0]); } catch { return null; }
+    try {
+      return JSON.parse(m[0]);
+    } catch {
+      return null;
+    }
   }
 
   function organizeLinking(items, { showWeak = true } = {}) {
-    const main = [], weak = [], seenPair = new Set(), seenWeak = new Set();
+    const main = [],
+      weak = [],
+      seenPair = new Set(),
+      seenWeak = new Set();
     (items || []).forEach((item, i) => {
-      const span = String(item.span || "").toLowerCase().replace(/\s+/g, " ").trim();
+      const span = String(item.span || "")
+        .toLowerCase()
+        .replace(/\s+/g, " ")
+        .trim();
       if (!span) return;
       if (/弱读|弱讀/.test(item.rule || "")) {
         if (!showWeak || seenWeak.has(span)) return;
-        seenWeak.add(span); weak.push({ item, i });
+        seenWeak.add(span);
+        weak.push({ item, i });
       } else {
         const k = `${span}|${item.rule}`;
         if (seenPair.has(k)) return;
-        seenPair.add(k); main.push({ item, i });
+        seenPair.add(k);
+        main.push({ item, i });
       }
     });
     return { main, weak };
   }
 
-  g.FTUtil = { escapeHtml, redactSecrets, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject, organizeLinking };
+  g.FTUtil = {
+    escapeHtml,
+    redactSecrets,
+    bytesToBase64,
+    LRU,
+    splitLines,
+    parseJsonLine,
+    extractJsonObject,
+    organizeLinking,
+  };
 })(typeof self !== "undefined" ? self : globalThis);

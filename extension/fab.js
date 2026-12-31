@@ -4,9 +4,13 @@
   const VERSION = chrome.runtime.getManifest().version;
   const prev = window.__ftFab;
   if (prev?.version === VERSION) return;
-  try { prev?.teardown?.(); } catch {  }
+  try {
+    prev?.teardown?.();
+  } catch {}
 
-  let host = null, btn = null, busy = false;
+  let host = null,
+    btn = null,
+    busy = false;
   const isOn = () => !!self.__ftPage?.on;
   const paint = () => {
     if (!btn) return;
@@ -35,7 +39,10 @@
     paint();
 
     let drag = null;
-    btn.addEventListener("pointerdown", (e) => { drag = { y0: e.clientY, b0: parseFloat(host.style.bottom), moved: false }; btn.setPointerCapture(e.pointerId); });
+    btn.addEventListener("pointerdown", (e) => {
+      drag = { y0: e.clientY, b0: parseFloat(host.style.bottom), moved: false };
+      btn.setPointerCapture(e.pointerId);
+    });
     btn.addEventListener("pointermove", (e) => {
       if (!drag) return;
       const dy = e.clientY - drag.y0;
@@ -43,9 +50,13 @@
       if (drag.moved) host.style.bottom = `${Math.min(innerHeight - 50, Math.max(8, drag.b0 - dy))}px`;
     });
     btn.addEventListener("pointerup", () => {
-      const d = drag; drag = null;
+      const d = drag;
+      drag = null;
       if (!d) return;
-      if (d.moved) return void chrome.storage.local.set({ pageFabY: Math.round(parseFloat(host.style.bottom)) }).catch(() => {});
+      if (d.moved)
+        return void chrome.storage.local
+          .set({ pageFabY: Math.round(parseFloat(host.style.bottom)) })
+          .catch(() => {});
       toggle();
     });
     document.documentElement.appendChild(host);
@@ -53,23 +64,46 @@
 
   async function toggle() {
     if (busy) return;
-    busy = true; btn.classList.add("busy");
+    busy = true;
+    btn.classList.add("busy");
     try {
       const r = await chrome.runtime.sendMessage({ type: "ft-page-toggle" });
       if (!r?.ok) console.warn("[ft:fab] toggle failed", r?.error);
-    } catch (e) { console.warn("[ft:fab] toggle failed (extension reloaded? refresh the page)", e); }
-    busy = false; btn?.classList.remove("busy"); paint();
+    } catch (e) {
+      console.warn("[ft:fab] toggle failed (extension reloaded? refresh the page)", e);
+    }
+    busy = false;
+    btn?.classList.remove("busy");
+    paint();
   }
 
-  const unmount = () => { host?.remove(); host = btn = null; };
+  const unmount = () => {
+    host?.remove();
+    host = btn = null;
+  };
   const apply = (s) => (s.pageFab ? mount(s.pageFabY) : unmount());
-  chrome.storage.local.get({ pageFab: true, pageFabY: 96 }).then(apply).catch((e) => console.warn("[ft:fab] settings", e));
+  chrome.storage.local
+    .get({ pageFab: true, pageFabY: 96 })
+    .then(apply)
+    .catch((e) => console.warn("[ft:fab] settings", e));
   const onStore = (ch, area) => {
     if (area !== "local" || !("pageFab" in ch)) return;
-    chrome.storage.local.get({ pageFab: true, pageFabY: 96 }).then(apply).catch(() => {});
+    chrome.storage.local
+      .get({ pageFab: true, pageFabY: 96 })
+      .then(apply)
+      .catch(() => {});
   };
-  const onMsg = (m) => { if (m?.type === "ft-page-state") paint(); };
+  const onMsg = (m) => {
+    if (m?.type === "ft-page-state") paint();
+  };
   chrome.storage.onChanged.addListener(onStore);
   chrome.runtime.onMessage.addListener(onMsg);
-  window.__ftFab = { version: VERSION, teardown: () => { unmount(); chrome.storage.onChanged.removeListener(onStore); chrome.runtime.onMessage.removeListener(onMsg); } };
+  window.__ftFab = {
+    version: VERSION,
+    teardown: () => {
+      unmount();
+      chrome.storage.onChanged.removeListener(onStore);
+      chrome.runtime.onMessage.removeListener(onMsg);
+    },
+  };
 })();

@@ -1,0 +1,8 @@
+node_modules/
+extension/lib/pdfjs/
+extension/lib/vendor/
+private/
+*.html
+*.json
+*.md
+.claude/

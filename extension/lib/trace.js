@@ -1,6 +1,8 @@
 (function (g) {
   if (g.FTTrace) return;
-  const MAX_TRACES = 50, MAX_ERRORS = 50, MAX_STEPS = 80;
+  const MAX_TRACES = 50,
+    MAX_ERRORS = 50,
+    MAX_STEPS = 80;
   const isSw = typeof ServiceWorkerGlobalScope !== "undefined" && g instanceof ServiceWorkerGlobalScope;
   const starts = new Map();
   const traces = new Map();
@@ -8,8 +10,17 @@
   let saveTimer = 0;
 
   const newId = (p = "t") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const clip = (text) => { const t = String(text || ""); return `${t.length} chars "${t.slice(0, 30)}${t.length > 30 ? "…" : ""}"`; };
-  const errInfo = (e) => ({ message: String(e?.message || e), stack: String(e?.stack || "").split("\n").slice(0, 6).join("\n") });
+  const clip = (text) => {
+    const t = String(text || "");
+    return `${t.length} chars "${t.slice(0, 30)}${t.length > 30 ? "…" : ""}"`;
+  };
+  const errInfo = (e) => ({
+    message: String(e?.message || e),
+    stack: String(e?.stack || "")
+      .split("\n")
+      .slice(0, 6)
+      .join("\n"),
+  });
 
   function scheduleSave() {
     if (!isSw || saveTimer || !chrome.storage?.session) return;
@@ -21,7 +32,10 @@
 
   function record(ev) {
     if (!isSw) return;
-    if (ev.error) { errors.push(ev); while (errors.length > MAX_ERRORS) errors.shift(); }
+    if (ev.error) {
+      errors.push(ev);
+      while (errors.length > MAX_ERRORS) errors.shift();
+    }
     if (ev.id) {
       let tr = traces.get(ev.id);
       if (!tr) {
@@ -34,24 +48,41 @@
     scheduleSave();
   }
 
-  const forward = (ev) => { try { chrome.runtime.sendMessage({ type: "ft-trace", ev }).catch(() => {}); } catch {  } };
+  const forward = (ev) => {
+    try {
+      chrome.runtime.sendMessage({ type: "ft-trace", ev }).catch(() => {});
+    } catch {}
+  };
 
   function step(area, id, name, extra) {
     const now = Date.now();
-    if (id && !starts.has(id)) { starts.set(id, now); if (starts.size > 200) starts.delete(starts.keys().next().value); }
+    if (id && !starts.has(id)) {
+      starts.set(id, now);
+      if (starts.size > 200) starts.delete(starts.keys().next().value);
+    }
     const ms = id ? now - starts.get(id) : 0;
     const ev = { id, area, step: name, ms, at: now, ...(extra || {}) };
-    const tail = extra ? " " + Object.entries(extra).map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`).join(" ") : "";
+    const tail = extra
+      ? " " +
+        Object.entries(extra)
+          .map(([k, v]) => `${k}=${typeof v === "string" ? v : JSON.stringify(v)}`)
+          .join(" ")
+      : "";
     (ev.error ? console.warn : console.log)(`[ft:${area}] ${id || "-"} ${name} +${ms}ms${tail}`);
-    if (isSw) record(ev); else forward(ev);
+    if (isSw) record(ev);
+    else forward(ev);
     return ev;
   }
 
   const error = (area, id, name, e) => step(area, id, name, { error: errInfo(e) });
 
   function captureGlobalErrors(area, filter = () => true) {
-    g.addEventListener("error", (e) => { if (filter(e.filename || "")) error(area, null, "uncaught error", e.error || e.message); });
-    g.addEventListener("unhandledrejection", (e) => { if (filter(String(e.reason?.stack || ""))) error(area, null, "unhandled rejection", e.reason); });
+    g.addEventListener("error", (e) => {
+      if (filter(e.filename || "")) error(area, null, "uncaught error", e.error || e.message);
+    });
+    g.addEventListener("unhandledrejection", (e) => {
+      if (filter(String(e.reason?.stack || ""))) error(area, null, "unhandled rejection", e.reason);
+    });
   }
 
   async function snapshot() {

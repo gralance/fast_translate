@@ -17,7 +17,14 @@
     return out;
   }
 
-  const longLabel = (e) => (e.id === "local" ? `本地 ${e.label}` : e.id === "custom" ? `自訂端點 ${e.label}` : e.id === "chrome" ? `${CHROME_LABEL}翻譯` : e.label);
+  const longLabel = (e) =>
+    e.id === "local"
+      ? `本地 ${e.label}`
+      : e.id === "custom"
+        ? `自訂端點 ${e.label}`
+        : e.id === "chrome"
+          ? `${CHROME_LABEL}翻譯`
+          : e.label;
 
   const BUILTIN_TARGETS = Object.freeze(["zh-Hant", "zh-TW", "zh", "zh-Hans"]);
   const isSimplifiedTarget = (t) => t === "zh" || t === "zh-Hans";
@@ -33,9 +40,21 @@
   async function builtinAvailability(source = "en") {
     if (!("Translator" in g)) return null;
     const out = {};
-    for (const t of BUILTIN_TARGETS) out[t] = await g.Translator.availability({ sourceLanguage: source, targetLanguage: t }).catch((e) => `error: ${e.message}`);
+    for (const t of BUILTIN_TARGETS)
+      out[t] = await g.Translator.availability({ sourceLanguage: source, targetLanguage: t }).catch(
+        (e) => `error: ${e.message}`,
+      );
     return out;
   }
 
-  g.FTEngine = Object.freeze({ LOCAL_MODELS, CHROME_LABEL, chain, longLabel, builtinPlan, builtinAvailability, BUILTIN_TARGETS, isSimplifiedTarget });
+  g.FTEngine = Object.freeze({
+    LOCAL_MODELS,
+    CHROME_LABEL,
+    chain,
+    longLabel,
+    builtinPlan,
+    builtinAvailability,
+    BUILTIN_TARGETS,
+    isSimplifiedTarget,
+  });
 })(typeof self !== "undefined" ? self : globalThis);

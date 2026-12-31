@@ -11,7 +11,11 @@ const DATA = path.join(__dirname, "../extension/data");
 test.before(async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (f) => ({ json: async () => JSON.parse(fs.readFileSync(f, "utf8")) });
-  try { await FTPhon.load(path.join(DATA, "dict.json"), path.join(DATA, "cmu-extra.json")); } finally { globalThis.fetch = realFetch; }
+  try {
+    await FTPhon.load(path.join(DATA, "dict.json"), path.join(DATA, "cmu-extra.json"));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("arpaToIpa: stress, schwa, r-colored vowels", () => {

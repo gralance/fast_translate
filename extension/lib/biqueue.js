@@ -13,7 +13,8 @@
 
   function createQueue({ run, concurrency = 3, maxItems = 8, maxChars = 2400, timeoutMs = 30000 }) {
     const pending = new Map();
-    let seq = 0, active = 0;
+    let seq = 0,
+      active = 0;
 
     function add(key, text, prio = 1) {
       const it = pending.get(key);
@@ -30,7 +31,8 @@
       for (const it of sorted) {
         if (batch.length >= maxItems) break;
         if (batch.length && chars + it.text.length > maxChars) continue;
-        batch.push(it); chars += it.text.length;
+        batch.push(it);
+        chars += it.text.length;
       }
       for (const it of batch) pending.delete(it.key);
       return batch;
@@ -41,14 +43,33 @@
         const batch = takeBatch();
         active++;
         let timer;
-        const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`batch timed out after ${timeoutMs} ms`)), timeoutMs); });
+        const timeout = new Promise((_, rej) => {
+          timer = setTimeout(() => rej(new Error(`batch timed out after ${timeoutMs} ms`)), timeoutMs);
+        });
         Promise.race([Promise.resolve().then(() => run(batch)), timeout])
           .catch((e) => console.warn("[ft:biqueue] batch failed", e))
-          .finally(() => { clearTimeout(timer); active--; pump(); });
+          .finally(() => {
+            clearTimeout(timer);
+            active--;
+            pump();
+          });
       }
     }
     const clear = () => pending.clear();
-    return { add, drop, has, pump, takeBatch, clear, get size() { return pending.size; }, get active() { return active; } };
+    return {
+      add,
+      drop,
+      has,
+      pump,
+      takeBatch,
+      clear,
+      get size() {
+        return pending.size;
+      },
+      get active() {
+        return active;
+      },
+    };
   }
 
   self.FTBiQueue = { createQueue, shouldTranslate };

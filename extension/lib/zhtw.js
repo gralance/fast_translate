@@ -7,18 +7,19 @@
   function getConverter() {
     // @ts-ignore -- OpenCC is the UMD global from lib/vendor/opencc-cn2t.js
     converter ??= g.OpenCC.Converter({ from: "cn", to: "twp" });
-    return  (converter);
+    return converter;
   }
 
   function toTaiwan(text) {
     if (typeof text !== "string" || !HAS_HAN.test(text)) return text;
-    return  ( (getConverter()(text).replace(/臺/g, "台")));
+    return getConverter()(text).replace(/臺/g, "台");
   }
 
   function toTaiwanDeep(value) {
     if (typeof value === "string") return toTaiwan(value);
     if (Array.isArray(value)) return value.map(toTaiwanDeep);
-    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toTaiwanDeep(v)]));
+    if (value && typeof value === "object")
+      return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, toTaiwanDeep(v)]));
     return value;
   }
 

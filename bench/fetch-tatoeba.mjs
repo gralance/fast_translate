@@ -8,7 +8,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function fetchLang(from, pages) {
   const seen = new Map();
   for (let p = 1; p <= pages; p++) {
-    const q = new URLSearchParams({ from, to: "cmn", trans_filter: "limit", trans_to: "cmn", sort: "random", orphans: "no", unapproved: "no", word_count_min: "5" });
+    const q = new URLSearchParams({
+      from,
+      to: "cmn",
+      trans_filter: "limit",
+      trans_to: "cmn",
+      sort: "random",
+      orphans: "no",
+      unapproved: "no",
+      word_count_min: "5",
+    });
     const res = await fetch(`${API}?${q}`, { headers: { "user-agent": "fast_translate-eval/1.0" } });
     if (!res.ok) throw new Error(`Tatoeba ${res.status}`);
     for (const r of (await res.json()).results || []) {
@@ -23,10 +32,18 @@ async function fetchLang(from, pages) {
 
 fs.mkdirSync(OUT, { recursive: true });
 const [jaPages = 30, koPages = 15] = process.argv.slice(2).map(Number);
-for (const [lang, from, pages] of [["ja", "jpn", jaPages], ["ko", "kor", koPages]]) {
+for (const [lang, from, pages] of [
+  ["ja", "jpn", jaPages],
+  ["ko", "kor", koPages],
+]) {
   const items = await fetchLang(from, pages);
-  const doc = { source: "https://tatoeba.org", license: "CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/)",
-    note: "Sentences and translations by Tatoeba contributors (author = username of the source sentence). Unmodified.", fetched: new Date().toISOString().slice(0, 10), items };
+  const doc = {
+    source: "https://tatoeba.org",
+    license: "CC BY 2.0 FR (https://creativecommons.org/licenses/by/2.0/fr/)",
+    note: "Sentences and translations by Tatoeba contributors (author = username of the source sentence). Unmodified.",
+    fetched: new Date().toISOString().slice(0, 10),
+    items,
+  };
   fs.writeFileSync(path.join(OUT, `tatoeba-${lang}.json`), JSON.stringify(doc, null, 1) + "\n");
   console.log(lang, items.length, "sentences");
 }
