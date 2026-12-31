@@ -32,7 +32,8 @@
         "lib/lang.js",
         "lib/engine.js",
         "lib/bitrans.js",
-        "content.js"
+        "content.js",
+        "fab.js"
       ],
       "run_at": "document_idle",
       "all_frames": true

@@ -59,6 +59,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     case "ft-prefetch": handlePrefetch(msg.text).catch((e) => console.warn(LOG, "prefetch failed", errText(e))); return;
     case "ft-prefetch-cancel": cancelPrefetch(msg.text); return;
     case "ft-warm": warmUp(); return;
+    case "ft-page-toggle": return replyWith(toggleBilingualPage(sender.tab), reply, (on) => ({ on: !!on })); // 网页上的浮动按钮
     case "ft-diag": reply(diagnostics()); return;
     case "ft-trace": FTTrace.record(msg.ev); return;
     case "ft-audio-ended": notifyAudioEnded(); return;
@@ -169,8 +170,11 @@ async function toggleBilingualPage(tab) {
   if (isPdfUrl(tab.url)) return openPdfViewer(tab.url);
   try {
     const res = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/lang.js", "lib/engine.js", "lib/bitrans.js", "lib/biqueue.js", "page.js"] });
-    if (res?.[0]?.result) bilingualTabs.add(tab.id); else bilingualTabs.delete(tab.id);
+    const on = !!res?.[0]?.result;
+    if (on) bilingualTabs.add(tab.id); else bilingualTabs.delete(tab.id);
     setPageMenuTitle(tab.id);
+    chrome.tabs.sendMessage(tab.id, { type: "ft-page-state", on }, { frameId: 0 }).catch(() => {}); // 同步网页上的浮动按钮
+    return on;
   } catch (e) {
     // 可能是 Chrome 内建 PDF 检视器（网址不以 .pdf 结尾）
     const ct = await fetch(tab.url, { method: "HEAD" }).then((r) => r.headers.get("content-type") || "").catch(() => "");

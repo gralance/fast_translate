@@ -87,12 +87,17 @@ try {
   await page.goto(`http://127.0.0.1:${port}/multi`, { waitUntil: "domcontentloaded" });
   const toggle = () => sw.evaluate(async () => { const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }); await self.toggleBilingualPage(tab); });
   const toasts = () => page.evaluate(() => [...document.querySelectorAll("[data-ft-toast]")].map((t) => t.textContent).join(" | "));
-  await toggle();
+  // floating button (closed shadow DOM): click it like a user → translate the page; click again → back to the original
+  await page.waitForSelector("fast-translate-fab", { timeout: 3000 });
+  const clickFab = async () => { const b = await page.$eval("fast-translate-fab", (h) => { const r = h.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await page.mouse.click(b[0], b[1]); };
+  await clickFab();
   await page.waitForFunction(() => document.querySelectorAll(".ft-bi:not(.ft-wait)").length >= 3, { timeout: 4000 }).catch(() => {});
   const toastUp = await toasts();
   const bi = await page.evaluate(() => [...document.querySelectorAll("p")].map((p) => !!p.querySelector(".ft-bi:not(.ft-wait)")));
   const langs = [...seenLangs].sort().join(",");
-  const multiOk = bi.join() === "true,true,true,false" && langs === "en,es,ja" && /翻譯對照：使用本地 HY-MT 1\.8B/.test(toastUp);
+  await clickFab();
+  const fabOff = await page.waitForFunction(() => !document.querySelector(".ft-bi"), { timeout: 2000 }).then(() => true, () => false);
+  const multiOk = fabOff && bi.join() === "true,true,true,false" && langs === "en,es,ja" && /翻譯對照：使用本地 HY-MT 1\.8B/.test(toastUp);
   // app down + no OpenAI key: the background skips both at once (connection refused) → Chrome built-in, or a clear error if headless has no Translator
   const deadPort = await L.freeBase(1);
   // eslint-disable-next-line no-undef -- runs in the service worker (test patch: `var` in bg/translate.js)
@@ -142,7 +147,7 @@ try {
   const customOk = cr.ok && /燈塔/.test(cr.card.tr) && cBody.messages?.[0]?.role === "system" && !("reasoning_effort" in cBody) && !("response_format" in cBody);
   ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk && popupOk && customOk && v1Ok && fallbackOk;
   const customDetail = customOk ? "ok" : "FAIL " + JSON.stringify(cr.card).slice(0, 200) + " body=" + JSON.stringify(cBody).slice(0, 200);
-  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 200)} inSlot=${inSlot} | bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
+  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 200)} inSlot=${inSlot} | fab on/off=${multiOk ? "ok" : "?"} bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();
