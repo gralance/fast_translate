@@ -84,87 +84,89 @@ const READER_INSTR =
   "with nothing added, omitted, answered or commented. Use a natural General American accent at a relaxed conversational pace, " +
   "with natural connected speech (linking, flapping, reductions) like a native speaker.";
 
-function realtimeFetch({ key, text, rate, model, voice, ek }) {
+const realtimeSetup = (text, voice, rate) => [
+  {
+    type: "session.update",
+    session: {
+      type: "realtime",
+      output_modalities: ["audio"],
+      instructions: READER_INSTR,
+      audio: {
+        input: { turn_detection: null },
+        output: { format: { type: "audio/pcm", rate: 24000 }, voice, speed: rate },
+      },
+    },
+  },
+  {
+    type: "conversation.item.create",
+    item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
+  },
+  { type: "response.create", response: { output_modalities: ["audio"], instructions: READER_INSTR } },
+];
+
+const parseJson = (data) => {
+  try {
+    return JSON.parse(data);
+  } catch {
+    return null;
+  }
+};
+
+function realtimeEventAction(ev) {
+  if (ev.type === "response.output_audio.delta" && ev.delta) return { chunk: ev.delta };
+  if (ev.type === "response.done") {
+    const status = ev.response?.status;
+    return status && status !== "completed" ? { error: `Realtime 回应状态：${status}` } : { done: true };
+  }
+  if (ev.type === "error")
+    return { error: `Realtime 错误：${ev.error?.message || ev.error?.code || "unknown"}` };
+  return null;
+}
+
+function newRealtimeEntry(key) {
   const entry = { chunks: [], done: false, error: null, listeners: new Set() };
   rtCache.set(key, entry);
   if (rtCache.size > 60) rtCache.delete(rtCache.keys().next().value);
-  const emit = () => entry.listeners.forEach((f) => f());
+  return entry;
+}
 
+function realtimeFetch({ key, text, rate, model, voice, ek }) {
+  const entry = newRealtimeEntry(key);
+  const emit = () => entry.listeners.forEach((f) => f());
   const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${encodeURIComponent(model)}`, [
     "realtime",
     "openai-insecure-api-key." + ek,
   ]);
+  let timer = 0;
   const fail = (msg) => {
+    clearTimeout(timer);
     if (entry.done) return;
-    entry.error = msg;
-    entry.done = true;
+    Object.assign(entry, { error: msg, done: true });
     rtCache.delete(key);
     emit();
     try {
       ws.close();
     } catch {}
   };
-  const timer = setTimeout(() => fail("Realtime 超时"), 30000);
-
-  ws.onopen = () => {
-    ws.send(
-      JSON.stringify({
-        type: "session.update",
-        session: {
-          type: "realtime",
-          output_modalities: ["audio"],
-          instructions: READER_INSTR,
-          audio: {
-            input: { turn_detection: null },
-            output: { format: { type: "audio/pcm", rate: 24000 }, voice, speed: rate },
-          },
-        },
-      }),
-    );
-    ws.send(
-      JSON.stringify({
-        type: "conversation.item.create",
-        item: { type: "message", role: "user", content: [{ type: "input_text", text }] },
-      }),
-    );
-    ws.send(
-      JSON.stringify({
-        type: "response.create",
-        response: { output_modalities: ["audio"], instructions: READER_INSTR },
-      }),
-    );
+  const finish = () => {
+    clearTimeout(timer);
+    entry.done = true;
+    emit();
+    ws.close();
+    FTStore.put("audio", key, { pcm: f32ToI16(concatF32(entry.chunks)).buffer, ts: Date.now() });
   };
+  timer = setTimeout(() => fail("Realtime 超时"), 30000);
+  ws.onopen = () => realtimeSetup(text, voice, rate).forEach((m) => ws.send(JSON.stringify(m)));
   ws.onmessage = (e) => {
-    let ev;
-    try {
-      ev = JSON.parse(e.data);
-    } catch {
-      return;
-    }
-    if (ev.type === "response.output_audio.delta" && ev.delta) {
-      entry.chunks.push(pcm16ToF32(ev.delta));
+    const act = realtimeEventAction(parseJson(e.data) || {});
+    if (act?.chunk) {
+      entry.chunks.push(pcm16ToF32(act.chunk));
       emit();
-    } else if (ev.type === "response.done") {
-      clearTimeout(timer);
-      if (ev.response?.status && ev.response.status !== "completed")
-        return fail(`Realtime 回应状态：${ev.response.status}`);
-      entry.done = true;
-      emit();
-      ws.close();
-      FTStore.put("audio", key, { pcm: f32ToI16(concatF32(entry.chunks)).buffer, ts: Date.now() });
-    } else if (ev.type === "error") {
-      clearTimeout(timer);
-      fail(`Realtime 错误：${ev.error?.message || ev.error?.code || "unknown"}`);
-    }
+    } else if (act?.error) fail(act.error);
+    else if (act?.done) finish();
   };
-  ws.onerror = () => {
-    clearTimeout(timer);
-    fail("Realtime 连线失败（请检查 OpenAI Key 与模型名称，或目前离线）");
-  };
-  ws.onclose = () => {
-    clearTimeout(timer);
-    if (!entry.done) fail("Realtime 连线中断");
-  };
+  ws.onerror = () => fail("Realtime 连线失败（请检查 OpenAI Key 与模型名称，或目前离线）");
+  ws.onclose = () => fail("Realtime 连线中断");
   return entry;
 }
 
@@ -317,75 +319,102 @@ const MIC_ERRORS = {
   BuiltInMissing: "找不到 MacBook 内建麦克风（只允许使用内建麦克风）",
 };
 
+const OK = { ok: true };
+
+async function playMp3(b64) {
+  stopAll();
+  mp3 = new Audio("data:audio/mp3;base64," + b64);
+  mp3.onended = audioEnded;
+  try {
+    await mp3.play();
+    return OK;
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+}
+
+async function realtimeSpeak(msg) {
+  let entry = rtCache.get(msg.key) || (await fromDisk(msg.key));
+  if (!entry) {
+    if (!msg.ek) return { ok: false, needKey: true };
+    entry = realtimeFetch(msg);
+  }
+  return msg.type === "rt-prefetch" ? OK : playEntry(entry);
+}
+
+async function recStart() {
+  try {
+    await startRec();
+    return OK;
+  } catch (e) {
+    rec = null;
+    return { ok: false, error: MIC_ERRORS[e.name] || `${e.name || "Error"}：${e.message || e}` };
+  }
+}
+
+function recPlay() {
+  if (!lastRec) return { ok: false, error: "还没有录音" };
+  stopAll();
+  schedule(lastRec, lastRate);
+  return OK;
+}
+
+async function pausePlayback() {
+  mp3?.pause();
+  if (ctx?.state === "running") await ctx.suspend();
+  return OK;
+}
+
+async function resumePlayback() {
+  if (mp3 && mp3.paused && !mp3.ended)
+    await mp3.play().catch((e) => console.warn("[ft:offscreen] resume mp3 failed", e));
+  if (ctx?.state === "suspended") await ctx.resume();
+  return OK;
+}
+
+const offscreenHandlers = {
+  analyze: async (msg) => {
+    await dictReady;
+    return FTPhon.analyze(msg.text, { threshold: msg.threshold });
+  },
+  lookup: async (msg) => {
+    await dictReady;
+    return FTPhon.lookup(msg.word);
+  },
+  play: (msg) => playMp3(msg.b64),
+  "rt-speak": realtimeSpeak,
+  "rt-prefetch": realtimeSpeak,
+  "rec-start": recStart,
+  "rec-stop": () => {
+    const r = stopRec();
+    return r ? { ok: true, ...r } : { ok: false, error: "没有在录音" };
+  },
+  "rec-play": recPlay,
+  stop: () => {
+    stopAll();
+    return OK;
+  },
+  pause: pausePlayback,
+  resume: resumePlayback,
+};
+
+function unknownOffscreenMessage(msg) {
+  console.warn("[ft:offscreen] unknown message", msg.type);
+  stopAll();
+  return OK;
+}
+
 chrome.runtime.onMessage.addListener((msg, _s, send) => {
   if (msg.target !== "offscreen") return;
-  (async () => {
-    switch (msg.type) {
-      case "analyze":
-        await dictReady;
-        return FTPhon.analyze(msg.text, { threshold: msg.threshold });
-      case "lookup":
-        await dictReady;
-        return FTPhon.lookup(msg.word);
-      case "play": {
-        stopAll();
-        mp3 = new Audio("data:audio/mp3;base64," + msg.b64);
-        mp3.onended = audioEnded;
-        try {
-          await mp3.play();
-          return { ok: true };
-        } catch (e) {
-          return { ok: false, error: String(e) };
-        }
-      }
-      case "rt-speak":
-      case "rt-prefetch": {
-        let entry = rtCache.get(msg.key) || (await fromDisk(msg.key));
-        if (!entry) {
-          if (!msg.ek) return { ok: false, needKey: true };
-          entry = realtimeFetch(msg);
-        }
-        if (msg.type === "rt-prefetch") return { ok: true };
-        return playEntry(entry);
-      }
-      case "rec-start":
-        try {
-          await startRec();
-          return { ok: true };
-        } catch (e) {
-          rec = null;
-          return { ok: false, error: MIC_ERRORS[e.name] || `${e.name || "Error"}：${e.message || e}` };
-        }
-      case "rec-stop": {
-        const r = stopRec();
-        return r ? { ok: true, ...r } : { ok: false, error: "没有在录音" };
-      }
-      case "rec-play":
-        if (!lastRec) return { ok: false, error: "还没有录音" };
-        stopAll();
-        schedule(lastRec, lastRate);
-        return { ok: true };
-      case "stop":
-        stopAll();
-        return { ok: true };
-      case "pause":
-        mp3?.pause();
-        if (ctx?.state === "running") await ctx.suspend();
-        return { ok: true };
-      case "resume":
-        if (mp3 && mp3.paused && !mp3.ended)
-          await mp3.play().catch((e) => console.warn("[ft:offscreen] resume mp3 failed", e));
-        if (ctx?.state === "suspended") await ctx.resume();
-        return { ok: true };
-      default:
-        console.warn("[ft:offscreen] unknown message", msg.type);
-        stopAll();
-        return { ok: true };
-    }
-  })().then(send, (e) => {
-    console.warn("[ft:offscreen]", msg.type, "failed", e);
-    send({ ok: false, error: String(e?.message || e) });
-  });
+  const handler = Object.hasOwn(offscreenHandlers, msg.type)
+    ? offscreenHandlers[msg.type]
+    : unknownOffscreenMessage;
+  Promise.resolve()
+    .then(() => handler(msg))
+    .then(send, (e) => {
+      console.warn("[ft:offscreen]", msg.type, "failed", e);
+      send({ ok: false, error: String(e?.message || e) });
+    });
   return true;
 });
 FTTrace.captureGlobalErrors("offscreen");
