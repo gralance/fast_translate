@@ -25,7 +25,7 @@ export async function start404(port) {
   return srv;
 }
 
-export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log = console.log }) {
+export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results }) {
   const tag = `upgrade ${ref}→HEAD`;
   const logs = [];
   const udd = L.tmpDir("ft-e2e-prof-");

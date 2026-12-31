@@ -227,7 +227,7 @@
   function tokenize(text) {
     const phrases = [];
     let cur = [];
-    const re = /([A-Za-z]+(?:['’][A-Za-z]+)*)|([.,;:!?…"“”()\[\]—–]|\s-\s)/g;
+    const re = /([A-Za-z]+(?:['’][A-Za-z]+)*)|([.,;:!?…"“”()[\]—–]|\s-\s)/g;
     let m;
     while ((m = re.exec(text))) {
       if (m[1]) cur.push({ orig: m[1], start: m.index, end: m.index + m[1].length });

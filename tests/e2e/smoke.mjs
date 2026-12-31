@@ -1,4 +1,3 @@
-/* global LOCAL_SERVER, resetTranslateCache, FTTrace, appV1 -- service-worker globals used inside sw.evaluate() */
 import http from "node:http";
 import fs from "node:fs";
 import * as L from "./lib.mjs";
