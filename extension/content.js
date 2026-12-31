@@ -561,48 +561,62 @@
 
   const isRecBusy = (me) => me.rec === "recording" || me.rec === "starting" || me.rec === "scoring";
 
+  function applySectionFailure(me, m) {
+    applyFallback(me, m.name);
+    if (m.name === "tr" && m.noEngine) {
+      me.trError = m.message;
+      if (me.builtinDone && !me.translation) me.error = noEngineMsg(me);
+    } else if (m.offline) me.offline = true;
+    else if (!me.error) me.error = m.message;
+  }
+
+  function onSection(me, m, t0) {
+    if (m.failed) applySectionFailure(me, m);
+    else applySection(me, m.name, m.data);
+    if (allSectionsDone(me))
+      me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
+    return true;
+  }
+
+  const speakingStatus = (m) =>
+    m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
+
+  const MIC_DENIED_MSG = "尚未授权麦克风：请点扩展图标打开设定页，按「授权麦克风」后再试。";
+
+  const portMessageHandlers = {
+    local: (me, m) => {
+      me.localData = m.data;
+      return false;
+    },
+    section: onSection,
+    "audio-ended": (me) => {
+      if (!me.paused) return false;
+      me.paused = false;
+      return true;
+    },
+    speaking: (me, m) => {
+      me.status = speakingStatus(m);
+      if (m.warn && navigator.onLine) me.error = m.warn;
+      return true;
+    },
+    rec: (me, m) => {
+      me.rec = m.state;
+      me.recError = m.error === "MIC_DENIED" ? MIC_DENIED_MSG : m.error;
+      return true;
+    },
+    score: (me, m) => {
+      me.rec = null;
+      me.score = m.result;
+      return true;
+    },
+  };
+
   function handlePortMessage(me, m, t0) {
-    switch (m.type) {
-      case "local":
-        me.localData = m.data;
-        return;
-      case "section":
-        if (m.failed) {
-          applyFallback(me, m.name);
-          if (m.name === "tr" && m.noEngine) {
-            me.trError = m.message;
-            if (me.builtinDone && !me.translation) me.error = noEngineMsg(me);
-          } else if (m.offline) me.offline = true;
-          else if (!me.error) me.error = m.message;
-        } else applySection(me, m.name, m.data);
-        if (allSectionsDone(me))
-          me.status = `${Math.round(performance.now() - t0)} ms${m.cached ? "（缓存）" : ""}`;
-        break;
-      case "audio-ended":
-        if (!me.paused) return;
-        me.paused = false;
-        break;
-      case "speaking":
-        me.status =
-          m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
-        if (m.warn && navigator.onLine) me.error = m.warn;
-        break;
-      case "rec":
-        me.rec = m.state;
-        me.recError =
-          m.error === "MIC_DENIED"
-            ? "尚未授权麦克风：请点扩展图标打开设定页，按「授权麦克风」后再试。"
-            : m.error;
-        break;
-      case "score":
-        me.rec = null;
-        me.score = m.result;
-        break;
-      default:
-        console.warn("[ft:content] unknown port message", m.type);
-        return;
+    if (!Object.hasOwn(portMessageHandlers, m.type)) {
+      console.warn("[ft:content] unknown port message", m.type);
+      return;
     }
-    render();
+    if (portMessageHandlers[m.type](me, m, t0)) render();
   }
 
   function handlePortDisconnect(me) {

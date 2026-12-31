@@ -70,22 +70,46 @@ const fmtAvail = (r) =>
       ? `沒有 Translator API${r.error ? "（" + r.error + "）" : ""}`
       : TARGETS.map((t) => `${t}=${r.avail[t]}`).join("、");
 
-async function renderEngineStatus() {
-  const box = $("engineStatus");
-  const [st, diag] = await Promise.all([
-    chrome.runtime.sendMessage({ type: "ft-engine-status" }).catch((e) => ({ ok: false, error: e.message })),
-    builtinDiag(),
-  ]);
-  const chrome$ = diag.state;
-  if (!st?.ok) {
-    box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應");
-    return;
-  }
-  const chromeOk = chrome$ === "available";
-  lastChromeState = chrome$;
-  $("dl").hidden = chromeOk;
-  if (chromeOk) $("tmsg").textContent = "網頁中已可用 ✓";
-  const order = FTEngine.chain({
+const CHROME_STATE_TEXT = {
+  available: "可用",
+  downloadable: "需下載（第一次點擊網頁時自動下載，或按「進階 → 下載 Chrome 內建翻譯模型」）",
+  unsupported: "此 Chrome 沒有 Translator API",
+  unknown: "無法判斷：請開一個一般網頁後按「重新檢查」",
+};
+
+const statusLine = (ok, text) => `<div>${ok ? "✅" : "⚪"} ${esc(text)}</div>`;
+
+function engineLines(st, chromeState) {
+  const model = FTEngine.LOCAL_MODELS[st.localModel];
+  const local = !model ? "本地模型：不使用" : `本地 App：${st.appUp ? "連線中" : "未連線"}（${model.label}）`;
+  const chromeText = CHROME_STATE_TEXT[chromeState] || "目前回報不可用（見下方診斷）";
+  return [
+    statusLine(st.appUp && !!model, local),
+    statusLine(
+      !!st.customModel,
+      `自訂端點：${st.customModel ? "已設定（" + st.customModel + "）" : "未設定"}`,
+    ),
+    statusLine(st.hasKey, `OpenAI API Key：${st.hasKey ? "已設定" : "未設定"}`),
+    statusLine(chromeState === "available", `Chrome 內建翻譯：${chromeText}`),
+  ];
+}
+
+function chromeDiagHtml(diag, chromeOk) {
+  const help = chromeOk
+    ? ""
+    : `<div>無法使用時：在網址列開 <code>chrome://on-device-translation-internals</code> 安裝 en - zh-Hant（日／韓文還需要 en - ja、en - ko，Chrome 經英文轉譯）；需要 Chrome 138 以上的桌面版；公司管理的 Chrome 可能被政策（TranslatorAPIAllowed）停用。</div>`;
+  return `<details style="margin:2px 0 0 22px"><summary>Chrome 內建翻譯診斷（英→中，原始 availability）</summary>
+      <div>網頁（${esc(diag.web?.url || "—")}，翻譯實際在這裡執行）：${esc(fmtAvail(diag.web))}</div>
+      <div>擴充頁面（僅供參考，不代表網頁裡能否使用）：${esc(fmtAvail(diag.ext))}</div>
+      ${help}
+    </details>`;
+}
+
+const orderHtml = (order) =>
+  `<div style="margin-top:4px"><b>目前的翻譯順序：</b>${order.length ? order.map((e) => esc(FTEngine.longLabel(e))).join(" → ") : "（沒有可用的引擎）"}</div>`;
+
+const engineOrder = (st, chromeOk) =>
+  FTEngine.chain({
     localModel: st.localModel,
     appUp: st.appUp,
     customModel: st.customModel,
@@ -93,31 +117,32 @@ async function renderEngineStatus() {
     openaiModel: st.openaiModel,
     chromeAvailable: chromeOk,
   });
-  const model = FTEngine.LOCAL_MODELS[st.localModel];
-  const line = (ok, text) => `<div>${ok ? "✅" : "⚪"} ${esc(text)}</div>`;
-  box.innerHTML = [
-    line(
-      st.appUp && !!model,
-      !model ? "本地模型：不使用" : `本地 App：${st.appUp ? "連線中" : "未連線"}（${model.label}）`,
-    ),
-    line(!!st.customModel, `自訂端點：${st.customModel ? "已設定（" + st.customModel + "）" : "未設定"}`),
-    line(st.hasKey, `OpenAI API Key：${st.hasKey ? "已設定" : "未設定"}`),
-    line(
-      chromeOk,
-      `Chrome 內建翻譯：${{ available: "可用", downloadable: "需下載（第一次點擊網頁時自動下載，或按「進階 → 下載 Chrome 內建翻譯模型」）", unsupported: "此 Chrome 沒有 Translator API", unknown: "無法判斷：請開一個一般網頁後按「重新檢查」" }[chrome$] || "目前回報不可用（見下方診斷）"}`,
-    ),
-    `<details style="margin:2px 0 0 22px"><summary>Chrome 內建翻譯診斷（英→中，原始 availability）</summary>
-      <div>網頁（${esc(diag.web?.url || "—")}，翻譯實際在這裡執行）：${esc(fmtAvail(diag.web))}</div>
-      <div>擴充頁面（僅供參考，不代表網頁裡能否使用）：${esc(fmtAvail(diag.ext))}</div>
-      ${chromeOk ? "" : `<div>無法使用時：在網址列開 <code>chrome://on-device-translation-internals</code> 安裝 en - zh-Hant（日／韓文還需要 en - ja、en - ko，Chrome 經英文轉譯）；需要 Chrome 138 以上的桌面版；公司管理的 Chrome 可能被政策（TranslatorAPIAllowed）停用。</div>`}
-    </details>`,
-    `<div style="margin-top:4px"><b>目前的翻譯順序：</b>${order.length ? order.map((e) => esc(FTEngine.longLabel(e))).join(" → ") : "（沒有可用的引擎）"}</div>`,
-  ].join("");
+
+function renderNoKeyBanner(order) {
   const b = $("noKey");
   b.hidden = order.length > 0 && order[0].id !== "chrome";
   b.textContent = order.length
     ? "本地 App 未連線、沒有自訂端點、也沒有 OpenAI API Key：翻譯將使用 Chrome 內建翻譯（品質較差）。請開啟課堂逐字稿 App，或在下方設定自訂端點 / OpenAI 金鑰。"
     : "沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在下方設定自訂端點 / OpenAI API Key。";
+}
+
+async function renderEngineStatus() {
+  const box = $("engineStatus");
+  const [st, diag] = await Promise.all([
+    chrome.runtime.sendMessage({ type: "ft-engine-status" }).catch((e) => ({ ok: false, error: e.message })),
+    builtinDiag(),
+  ]);
+  if (!st?.ok) {
+    box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應");
+    return;
+  }
+  const chromeOk = diag.state === "available";
+  lastChromeState = diag.state;
+  $("dl").hidden = chromeOk;
+  if (chromeOk) $("tmsg").textContent = "網頁中已可用 ✓";
+  const order = engineOrder(st, chromeOk);
+  box.innerHTML = [...engineLines(st, diag.state), chromeDiagHtml(diag, chromeOk), orderHtml(order)].join("");
+  renderNoKeyBanner(order);
 }
 let lastChromeState = "unknown";
 $("recheck").onclick = renderEngineStatus;

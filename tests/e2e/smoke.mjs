@@ -240,6 +240,25 @@ try {
     (x) => x.visible && x.spinners === 0 && L.cjkCount(x.tr) >= 4 && !!x.ipa,
     8000,
   );
+  const optPage = await browser.newPage();
+  const optErrors = [];
+  optPage.on("pageerror", (e) => optErrors.push(e.message));
+  await optPage.goto(`chrome-extension://${extId}/options.html`, { waitUntil: "load" });
+  const optStatus = await optPage
+    .waitForFunction(
+      () => /目前的翻譯順序/.test(document.getElementById("engineStatus")?.textContent || ""),
+      {
+        timeout: 5000,
+      },
+    )
+    .then(() => optPage.$eval("#engineStatus", (e) => e.innerHTML))
+    .catch(() => "");
+  if (process.env.SMOKE_OPT_HTML) fs.writeFileSync(process.env.SMOKE_OPT_HTML, optStatus);
+  await optPage.close();
+  const optOk =
+    !optErrors.length &&
+    /本地 App：連線中/.test(optStatus) &&
+    /目前的翻譯順序：/.test(optStatus.replace(/<[^>]+>/g, ""));
   const pdfPage = await browser.newPage();
   await pdfPage.setContent(PDF_HTML);
   pdfBytes = Buffer.from(await pdfPage.pdf({ format: "A4" }));
@@ -315,13 +334,14 @@ try {
     downOk &&
     popupOk &&
     pdfOk &&
+    optOk &&
     customOk &&
     v1Ok &&
     fallbackOk;
   const customDetail = customOk
     ? "ok"
     : "FAIL " + JSON.stringify(cr.card).slice(0, 200) + " body=" + JSON.stringify(cBody).slice(0, 200);
-  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | pdf=${pdfOk ? "ok" : "FAIL " + JSON.stringify(pdfView)} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 400)} inSlot=${inSlot} | fab on/off=${multiOk ? "ok" : "?"} bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
+  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | options=${optOk ? "ok" : "FAIL " + optErrors.join(";") + optStatus.replace(/<[^>]+>/g, " ").slice(0, 200)} | pdf=${pdfOk ? "ok" : "FAIL " + JSON.stringify(pdfView)} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 400)} inSlot=${inSlot} | fab on/off=${multiOk ? "ok" : "?"} bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) {
   detail = e.message;
 }

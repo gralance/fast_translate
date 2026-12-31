@@ -23,38 +23,36 @@
 
   const countChars = (s) => s.replace(/\s+/g, "").length;
 
+  const joinSpaced = (toks) =>
+    toks
+      .map((k) => k.text)
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .replace(/\s+([,.?!;:])/g, "$1")
+      .trim();
+
+  function shouldCutSpaced(k, nx, n, gap) {
+    if (!nx || n >= 28 || gap > 1800) return true;
+    if (/[.?!…]["')\]]?$/.test(k.text) && n >= 3) return true;
+    if (n >= 18 && (/[,;:]$/.test(k.text) || gap > 700)) return true;
+    return n >= 12 && !k.line && gap > 900;
+  }
+
+  const tokenGap = (k, nx) => (nx ? (k.line ? nx.startMs - k.endMs : nx.startMs - k.startMs) : Infinity);
+  const wordCount = (toks) => toks.reduce((n, k) => n + k.text.split(" ").length, 0);
+
   function segmentSpaced(toks) {
     const out = [];
     let cur = [];
-    const words = () => cur.reduce((n, k) => n + k.text.split(" ").length, 0);
-    const push = (end) => {
-      if (!cur.length) return;
-      const text = cur
-        .map((k) => k.text)
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .replace(/\s+([,.?!;:])/g, "$1")
-        .trim();
-      if (text && !/^\[.*\]$/.test(text)) out.push({ text, startMs: cur[0].startMs, endMs: end });
-      cur = [];
-    };
-    for (let i = 0; i < toks.length; i++) {
-      const k = toks[i],
-        nx = toks[i + 1];
+    toks.forEach((k, i) => {
+      const nx = toks[i + 1];
       cur.push(k);
-      const gap = nx ? (k.line ? nx.startMs - k.endMs : nx.startMs - k.startMs) : Infinity;
-      const n = words();
-      const endP = /[.?!…]["')\]]?$/.test(k.text);
-      if (
-        !nx ||
-        (endP && n >= 3) ||
-        gap > 1800 ||
-        (n >= 18 && (/[,;:]$/.test(k.text) || gap > 700)) ||
-        (n >= 12 && !k.line && gap > 900) ||
-        n >= 28
-      )
-        push(nx ? Math.min(nx.startMs, Math.max(k.endMs, k.startMs + 400)) : k.endMs);
-    }
+      if (!shouldCutSpaced(k, nx, wordCount(cur), tokenGap(k, nx))) return;
+      const text = joinSpaced(cur);
+      const endMs = nx ? Math.min(nx.startMs, Math.max(k.endMs, k.startMs + 400)) : k.endMs;
+      if (text && !/^\[.*\]$/.test(text)) out.push({ text, startMs: cur[0].startMs, endMs });
+      cur = [];
+    });
     return out;
   }
 
@@ -150,32 +148,41 @@
     countChars(run.text.slice(a, b)) > MAX_CHARS || timeAt(run, b) - run.times[a] > run.maxMs;
   const timeAt = (run, i) => (i < run.times.length ? run.times[i] : run.endMs);
 
-  function splitToCaps(run, a, b, out) {
-    if (!tooLong(run, a, b) || b - a < 2) {
-      out.push([a, b]);
-      return;
-    }
-    let best = -1,
-      bestScore = -Infinity;
-    const mid = (a + b) / 2;
+  const isSpace = (ch) => /\s/.test(ch);
+
+  function cutScore(run, a, b, i) {
+    const t = run.text;
+    if (isSpace(t[i - 1]) && isSpace(t[i])) return -Infinity;
+    if (countChars(t.slice(a, i)) < MIN_CHARS || countChars(t.slice(i, b)) < MIN_CHARS) return -Infinity;
+    let score = -Math.abs(i - (a + b) / 2) / (b - a);
+    if (SOFT_BREAK.test(t[i - 1])) score += 1;
+    if (run.tokenStarts.has(i) || isSpace(t[i - 1])) score += 0.6;
+    else if (!isSpace(t[i]) && !NO_SPACE_CHAR.test(t[i])) score -= 2;
+    if (JA_PARTICLE_END.test(t[i - 1]) && !HIRAGANA.test(t[i])) score += 0.4;
+    return score + Math.min(1, Math.max(0, timeAt(run, i) - run.times[i - 1] - CHAR_MS) / PAUSE_MS) * 0.8;
+  }
+
+  function bestCut(run, a, b) {
+    let best = -1;
+    let bestScore = -Infinity;
     for (let i = a + 1; i < b; i++) {
-      if (/\s/.test(run.text[i - 1]) && /\s/.test(run.text[i])) continue;
-      const left = run.text.slice(a, i);
-      if (countChars(left) < MIN_CHARS || countChars(run.text.slice(i, b)) < MIN_CHARS) continue;
-      let score = -Math.abs(i - mid) / (b - a);
-      if (SOFT_BREAK.test(run.text[i - 1])) score += 1;
-      if (run.tokenStarts.has(i) || /\s/.test(run.text[i - 1])) score += 0.6;
-      else if (!/\s/.test(run.text[i]) && !NO_SPACE_CHAR.test(run.text[i])) score -= 2;
-      if (JA_PARTICLE_END.test(run.text[i - 1]) && !HIRAGANA.test(run.text[i])) score += 0.4;
-      score += Math.min(1, Math.max(0, timeAt(run, i) - run.times[i - 1] - CHAR_MS) / PAUSE_MS) * 0.8;
+      const score = cutScore(run, a, b, i);
       if (score > bestScore) {
         bestScore = score;
         best = i;
       }
     }
-    if (best < 0) best = Math.floor(mid);
-    splitToCaps(run, a, best, out);
-    splitToCaps(run, best, b, out);
+    return best < 0 ? Math.floor((a + b) / 2) : best;
+  }
+
+  function splitToCaps(run, a, b, out) {
+    if (!tooLong(run, a, b) || b - a < 2) {
+      out.push([a, b]);
+      return;
+    }
+    const cut = bestCut(run, a, b);
+    splitToCaps(run, a, cut, out);
+    splitToCaps(run, cut, b, out);
   }
 
   function mergeFragments(run, ranges) {
