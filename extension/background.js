@@ -323,11 +323,9 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onMessage.addListener((msg) => {
     const handler = handlers[msg?.type];
     if (!handler) return console.warn(LOG, "unknown port message", msg?.type);
-    Promise.resolve()
-      .then(() => handler(msg))
-      .catch((e) => {
-        portStats.handlerError = `${msg.type}: ${errText(e)}`;
-        FTTrace.error("bg", msg.traceId, `port "${msg.type}" handler failed`, e);
-      });
+    Promise.try(() => handler(msg)).catch((e) => {
+      portStats.handlerError = `${msg.type}: ${errText(e)}`;
+      FTTrace.error("bg", msg.traceId, `port "${msg.type}" handler failed`, e);
+    });
   });
 });

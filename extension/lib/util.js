@@ -19,7 +19,7 @@
   function redactSecrets(value, secrets = []) {
     const known = secrets.filter((k) => typeof k === "string" && k.length >= 8);
     const scrub = (str) => {
-      for (const k of known) str = str.split(k).join("[REDACTED]");
+      for (const k of known) str = str.replaceAll(k, "[REDACTED]");
       return str.replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "sk-[REDACTED]");
     };
     const walk = (v, key, depth) => {

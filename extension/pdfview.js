@@ -21,7 +21,7 @@ function prog() {
 }
 
 function median(a) {
-  const s = [...a].sort((x, y) => x - y);
+  const s = a.toSorted((x, y) => x - y);
   return s[s.length >> 1] || 10;
 }
 
@@ -133,7 +133,7 @@ function joinPages(pagesParas) {
   for (let k = 1; k < pagesParas.length; k++) {
     const a = pagesParas[k - 1],
       b = pagesParas[k];
-    const last = a[a.length - 1],
+    const last = a.at(-1),
       first = b[0];
     if (
       last &&

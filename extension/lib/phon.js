@@ -347,7 +347,7 @@
   }
 
   function linkRule(a, b) {
-    const L = a.phones[a.phones.length - 1];
+    const L = a.phones.at(-1);
     const P = a.phones[a.phones.length - 2];
     const hDrop = hDropRule(b, L);
     const F = hDrop ? b.phones[1] : b.phones[0];
@@ -418,7 +418,7 @@
   ];
 
   const endsSentence = (text, ph) => {
-    const end = ph[ph.length - 1].end;
+    const end = ph.at(-1).end;
     return /[.!?]\s*$/.test(text.slice(end, end + 2));
   };
 

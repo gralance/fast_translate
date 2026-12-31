@@ -56,7 +56,7 @@ export default [
   {
     files: ["extension/**/*.js"],
     languageOptions: {
-      ecmaVersion: 2024,
+      ecmaVersion: 2025,
       sourceType: "script",
       globals: { ...globals.browser, ...globals.serviceworker, ...globals.webextensions, ...shared },
     },
@@ -67,7 +67,7 @@ export default [
   },
   {
     files: ["tests/**/*.{js,mjs}", "eslint.config.mjs", "scripts/**/*.{js,mjs}"],
-    languageOptions: { ecmaVersion: 2024, sourceType: "module", globals: { ...globals.node } },
+    languageOptions: { ecmaVersion: 2025, sourceType: "module", globals: { ...globals.node } },
     rules: { "no-undef": "error" },
   },
   { files: ["tests/**/*.test.js", "scripts/**/*.js"], languageOptions: { sourceType: "commonjs" } },

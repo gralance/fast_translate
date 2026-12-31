@@ -72,7 +72,7 @@
       for (let c = 0; c < n; c++) times.push(Math.round(k.startMs + ((end - k.startMs) * c) / n));
       text += sep + k.text;
     });
-    const last = toks[toks.length - 1];
+    const last = toks.at(-1);
     const maxMs = /[。！？!?]|\.(\s|$)/.test(text) ? MAX_MS_PUNCT : MAX_MS;
     return {
       text,
@@ -188,7 +188,7 @@
   function mergeFragments(run, ranges) {
     const out = [];
     for (const r of ranges) {
-      const prev = out[out.length - 1];
+      const prev = out.at(-1);
       if (
         prev &&
         (countChars(run.text.slice(r[0], r[1])) < MIN_CHARS ||

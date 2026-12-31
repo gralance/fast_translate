@@ -149,12 +149,15 @@ Output only JSON: {"1":"...","2":"..."}`;
     return (Array.isArray(obj?.k) ? obj.k : [])
       .filter((x) => x && typeof x.s === "string" && lower.includes(x.s.toLowerCase()))
       .slice(0, 12)
-      .map((x) => ({
-        span: text.substr(lower.indexOf(x.s.toLowerCase()), x.s.length),
-        ipa: String(x.i || ""),
-        rule: String(x.r || ""),
-        note: String(x.n || ""),
-      }));
+      .map((x) => {
+        const at = lower.indexOf(x.s.toLowerCase());
+        return {
+          span: text.slice(at, at + x.s.length),
+          ipa: String(x.i || ""),
+          rule: String(x.r || ""),
+          note: String(x.n || ""),
+        };
+      });
   }
 
   const OOV_SYSTEM = `Give the General American IPA (with primary stress mark ˈ) for each word. Output only JSON {"word":"ipa"}.`;

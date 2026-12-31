@@ -480,7 +480,7 @@
     step(me, "watchdog timeout", { late: late.join(",") });
     me.timedOut = true;
     late.forEach((n) => applyFallback(me, n));
-    if (!me.error) me.error = `部分结果超时（${late.join("、")}），已改用本地结果。`;
+    me.error ||= `部分结果超时（${late.join("、")}），已改用本地结果。`;
     render();
     appendDiagnostics(me);
   }

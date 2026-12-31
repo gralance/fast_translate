@@ -116,7 +116,7 @@
     if (d) {
       try {
         const top = (await d.detect(String(text).slice(0, 1000)))?.[0];
-        if (top && top.detectedLanguage && top.detectedLanguage !== "und" && top.confidence >= 0.5)
+        if (top?.detectedLanguage && top.detectedLanguage !== "und" && top.confidence >= 0.5)
           return top.detectedLanguage.split("-")[0];
       } catch {}
     }

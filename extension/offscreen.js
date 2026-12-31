@@ -26,7 +26,7 @@ function stopAll() {
 const audioEnded = () => chrome.runtime.sendMessage({ type: "ft-audio-ended" }).catch(() => {});
 
 function audioCtx() {
-  if (!ctx) ctx = new AudioContext({ sampleRate: 24000 });
+  ctx ??= new AudioContext({ sampleRate: 24000 });
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
 }
@@ -409,12 +409,10 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
   const handler = Object.hasOwn(offscreenHandlers, msg.type)
     ? offscreenHandlers[msg.type]
     : unknownOffscreenMessage;
-  Promise.resolve()
-    .then(() => handler(msg))
-    .then(send, (e) => {
-      console.warn("[ft:offscreen]", msg.type, "failed", e);
-      send({ ok: false, error: String(e?.message || e) });
-    });
+  Promise.try(() => handler(msg)).then(send, (e) => {
+    console.warn("[ft:offscreen]", msg.type, "failed", e);
+    send({ ok: false, error: String(e?.message || e) });
+  });
   return true;
 });
 FTTrace.captureGlobalErrors("offscreen");

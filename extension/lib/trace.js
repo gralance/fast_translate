@@ -122,7 +122,7 @@
       for (const t of s.ft_traces || []) if (!traces.has(t.id)) traces.set(t.id, t);
       if (!errors.length) errors.push(...(s.ft_errors || []));
     }
-    return { traces: [...traces.values()].reverse(), errors: [...errors].reverse() };
+    return { traces: [...traces.values()].reverse(), errors: errors.toReversed() };
   }
 
   g.FTTrace = { newId, clip, step, error, record, captureGlobalErrors, snapshot };
