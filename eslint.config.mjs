@@ -27,6 +27,8 @@ const shared = {
   FTLang: "readonly",
   FTBiQueue: "readonly",
   FTTrace: "readonly",
+  FTCardView: "readonly",
+  FTCardState: "readonly",
   FTLimiter: "readonly",
   FTEngine: "readonly",
   FTOAI: "readonly",

@@ -32,6 +32,8 @@
         "lib/lang.js",
         "lib/engine.js",
         "lib/bitrans.js",
+        "card-state.js",
+        "card-view.js",
         "content.js",
         "fab.js"
       ],
