@@ -17,13 +17,13 @@ jobs:
   test:
     name: Lint + unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 10  # never hang on a stalled cache restore or install
+    timeout-minutes: 10 # never hang on a stalled cache restore or install
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
           node-version: lts/*
-          cache: npm  # caches only ~/.npm keyed by package-lock.json; npm ci still verifies integrity
+          cache: npm # caches only ~/.npm keyed by package-lock.json; npm ci still verifies integrity
       - run: npm ci
         timeout-minutes: 5
       - run: npm test

@@ -240,200 +240,206 @@
     return phrases;
   }
 
+  function weakFormOf(lower, nextPron) {
+    const nextV = nextPron && isV(nextPron.split(" ")[0].replace(/\d/, ""));
+    if (lower === "the" && nextV) return { form: "DH IY0" };
+    if (lower === "to" && nextV) return { form: "T UW0", noNote: true };
+    if (lower === "a" && nextV) return { form: null };
+    return { form: WEAK[lower] };
+  }
+
+  function toToken(t, i, ph) {
+    const lower = norm(t.orig);
+    const arpa = pronOf(lower) || pronOf(lemmaOf(lower));
+    const citation = arpa ? parse(arpa) : null;
+    let phones = citation;
+    let weak = false;
+    let noNote = t.noNote;
+    if (WEAK[lower] && i < ph.length - 1) {
+      const wf = weakFormOf(lower, ph[i + 1] && pronOf(norm(ph[i + 1].orig)));
+      if (wf.noNote) noNote = true;
+      if (wf.form) {
+        phones = parse(wf.form);
+        weak = true;
+      }
+    }
+    return { ...t, lower, citation, phones: phones && phones.map((p) => ({ ...p })), weak, noNote };
+  }
+
+  function isVocabWord(info, threshold) {
+    return info.rank > threshold || (info.rank === 0 && /gre|toefl|ielts/.test(info.tags || ""));
+  }
+
+  function collectVocab(toks, sentenceStart, threshold, seenLemma, words) {
+    toks.forEach((t, i) => {
+      const capitalized = /^[A-Z]/.test(t.orig) && !(sentenceStart && i === 0);
+      if (capitalized || t.orig.length < 3) return;
+      const info = lookup(t.orig);
+      if (!info || !info.meaning || seenLemma.has(info.lemma) || !isVocabWord(info, threshold)) return;
+      seenLemma.add(info.lemma);
+      const { lemma, ipa, pos, meaning } = info;
+      words.push({ type: "word", word: t.orig, lemma, ipa, pos, meaning, local: true });
+    });
+  }
+
+  function hDropRule(b, L) {
+    if (!(H_WORDS.has(b.lower) && b.weak && !isV(L.a) && b.phones[0].a === "HH" && b.phones[1])) return null;
+    b.phones[0].ipa = "";
+    return { rule: "h 弱化", note: `${b.lower} 在句中弱读时 h 脱落，前面的 ${L.ipa} 直接接上元音` };
+  }
+
+  function palatalRule(b, L) {
+    const map = { T: "tʃ", D: "dʒ", S: "ʃ", Z: "ʒ" };
+    L.ipa = "";
+    b.phones[0].ipa = map[L.a];
+    return { rule: "腭化", note: `${L.a.toLowerCase()} + y 融合成 /${map[L.a]}/` };
+  }
+
+  function flapRule(L, prev) {
+    L.ipa = "ɾ";
+    const note = `${L.a === "T" ? "t" : "d"} 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）`;
+    return {
+      rule: prev ? prev.rule + "＋闪音" : "闪音",
+      note: (prev?.note ? prev.note + "；" : "") + note,
+    };
+  }
+
+  function vowelGlideRule(b, L, F) {
+    if (["IY", "EY", "AY", "OY"].includes(L.a)) {
+      b.phones[0].ipa = "ʲ" + F.ipa;
+      return { rule: "滑音", note: "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/" };
+    }
+    if (["UW", "OW", "AW"].includes(L.a)) {
+      b.phones[0].ipa = "ʷ" + F.ipa;
+      return { rule: "滑音", note: "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/" };
+    }
+    if (L.a === "ER") return { rule: "r 连读", note: "r 音直接接到下一个元音" };
+    return null;
+  }
+
+  const isTD = (x) => x.a === "T" || x.a === "D";
+  const isElision = (a, L, P, F) =>
+    isTD(L) && P && !isV(P.a) && P.a !== "R" && !isV(F.a) && a.phones.length > 2;
+  const isUnreleased = (L, F) => STOPS.has(L.a) && (STOPS.has(F.a) || F.a === "CH" || F.a === "JH");
+
+  function consonantRule(a, L, P, F, prev) {
+    if (!isV(L.a) && isV(F.a)) {
+      return prev || { rule: "连读", note: `词尾辅音 ${L.ipa} 直接接到下一个词的元音，听起来像一个词` };
+    }
+    if (!isV(L.a) && L.a === F.a) {
+      L.ipa = "";
+      return { rule: "同辅音合并", note: `两个 ${F.ipa} 只发一次，稍微拉长` };
+    }
+    if (isElision(a, L, P, F)) {
+      L.ipa = "";
+      return { rule: "省音", note: `辅音之间的 ${L.a.toLowerCase()} 通常省略不发` };
+    }
+    if (isUnreleased(L, F)) {
+      L.ipa = L.ipa + "̚";
+      return { rule: "不完全爆破", note: `${L.ipa.replace("̚", "")} 只做口型、不送气，紧接下一个辅音` };
+    }
+    return prev;
+  }
+
+  function linkRule(a, b) {
+    const L = a.phones[a.phones.length - 1];
+    const P = a.phones[a.phones.length - 2];
+    const hDrop = hDropRule(b, L);
+    const F = hDrop ? b.phones[1] : b.phones[0];
+    if (["T", "D", "S", "Z"].includes(L.a) && YOU.has(b.lower)) return palatalRule(b, L);
+    if (isTD(L) && P && (isV(P.a) || P.a === "R") && isV(F.a)) return flapRule(L, hDrop);
+    if (isV(L.a) && isV(F.a)) return vowelGlideRule(b, L, F) || hDrop;
+    return consonantRule(a, L, P, F, hDrop);
+  }
+
+  const isGap = (rule) => rule === "不完全爆破" || rule === "省音";
+
+  function linkPhrase(toks, text, linking) {
+    const joins = [];
+    for (let i = 0; i < toks.length - 1; i++) {
+      const a = toks[i];
+      const b = toks[i + 1];
+      joins[i] = " ";
+      const found = a.phones && b.phones ? linkRule(a, b) : null;
+      if (!found) continue;
+      joins[i] = isGap(found.rule) ? " " : "‿";
+      linking.push({
+        type: "linking",
+        span: text.slice(a.start, b.end),
+        _a: a,
+        _b: b,
+        ...found,
+        local: true,
+      });
+    }
+    return joins;
+  }
+
+  function noteWeakForms(toks, weakSeen, linking) {
+    for (const t of toks) {
+      if (!t.weak || t.noNote || !WEAK_NOTE[t.lower] || weakSeen.has(t.lower) || weakSeen.size >= 4) continue;
+      weakSeen.add(t.lower);
+      linking.push({
+        type: "linking",
+        span: t.orig,
+        _a: t,
+        rule: "弱读",
+        note: WEAK_NOTE[t.lower],
+        local: true,
+      });
+    }
+  }
+
+  const tokenIpa = (t) => (t.phones ? wordIPA(t.phones, !t.weak) : t.lower);
+  const standardIpa = (toks) => toks.map((t) => (t.citation ? wordIPA(t.citation) : t.lower)).join(" ");
+  const linkedIpa = (toks, joins) =>
+    toks.map((t, i) => tokenIpa(t) + (i < toks.length - 1 ? joins[i] : "")).join("");
+
+  function finishLinking(linking) {
+    const out = linking.map(({ _a, _b, ...l }) => ({
+      ...l,
+      ipa: _b ? tokenIpa(_a) + (isGap(l.rule) ? " " : "‿") + tokenIpa(_b) : tokenIpa(_a),
+    }));
+    return out.sort((x, y) => (x.rule === "弱读") - (y.rule === "弱读"));
+  }
+
+  const outOfVocabulary = (phrases) => [
+    ...new Set(
+      phrases
+        .flat()
+        .map((t) => norm(t.orig))
+        .filter((w) => !pronOf(w) && !pronOf(lemmaOf(w))),
+    ),
+  ];
+
+  const endsSentence = (text, ph) => {
+    const end = ph[ph.length - 1].end;
+    return /[.!?]\s*$/.test(text.slice(end, end + 2));
+  };
+
   function analyze(text, opts = {}) {
     const threshold = opts.threshold ?? 8000;
     const phrases = tokenize(text);
     const linking = [];
-    const stdParts = [],
-      linkParts = [];
+    const stdParts = [];
+    const linkParts = [];
     const weakSeen = new Set();
     const words = [];
     const seenLemma = new Set();
     let sentenceStart = true;
-
     for (const ph of phrases) {
-      const toks = ph.map((t, i) => {
-        const lower = norm(t.orig);
-        const arpa = pronOf(lower) || pronOf(lemmaOf(lower));
-        const citation = arpa ? parse(arpa) : null;
-        const isLast = i === ph.length - 1;
-        let phones = citation;
-        let weak = false;
-        if (WEAK[lower] && !isLast) {
-          let wf = WEAK[lower];
-          const next = ph[i + 1] && pronOf(norm(ph[i + 1].orig));
-          const nextV = next && isV(next.split(" ")[0].replace(/\d/, ""));
-          if (lower === "the" && nextV) wf = "DH IY0";
-          if (lower === "to" && nextV) {
-            wf = "T UW0";
-            t.noNote = true;
-          }
-          if (lower === "a" && nextV) wf = null;
-          if (wf) {
-            phones = parse(wf);
-            weak = true;
-          }
-        }
-        return {
-          ...t,
-          lower,
-          citation,
-          phones: phones && phones.map((p) => ({ ...p })),
-          weak,
-          noNote: t.noNote,
-        };
-      });
-
-      toks.forEach((t, i) => {
-        const capitalized = /^[A-Z]/.test(t.orig) && !(sentenceStart && i === 0);
-        if (capitalized || t.orig.length < 3) return;
-        const info = lookup(t.orig);
-        if (!info || !info.meaning || seenLemma.has(info.lemma)) return;
-        if (info.rank > threshold || (info.rank === 0 && /gre|toefl|ielts/.test(info.tags || ""))) {
-          seenLemma.add(info.lemma);
-          words.push({
-            type: "word",
-            word: t.orig,
-            lemma: info.lemma,
-            ipa: info.ipa,
-            pos: info.pos,
-            meaning: info.meaning,
-            local: true,
-          });
-        }
-      });
-      sentenceStart = /[.!?]\s*$/.test(text.slice(ph[ph.length - 1].end, ph[ph.length - 1].end + 2));
-
-      const joins = [];
-      for (let i = 0; i < toks.length - 1; i++) {
-        const a = toks[i],
-          b = toks[i + 1];
-        joins[i] = " ";
-        if (!a.phones || !b.phones) continue;
-        const L = a.phones[a.phones.length - 1],
-          P = a.phones[a.phones.length - 2];
-        let F = b.phones[0];
-        let rule = null,
-          note = "";
-
-        if (H_WORDS.has(b.lower) && b.weak && !isV(L.a) && b.phones[0].a === "HH" && b.phones[1]) {
-          b.phones[0].ipa = "";
-          F = b.phones[1];
-          rule = "h 弱化";
-          note = `${b.lower} 在句中弱读时 h 脱落，前面的 ${L.ipa} 直接接上元音`;
-        }
-        if (["T", "D", "S", "Z"].includes(L.a) && YOU.has(b.lower)) {
-          const map = { T: "tʃ", D: "dʒ", S: "ʃ", Z: "ʒ" };
-          L.ipa = "";
-          b.phones[0].ipa = map[L.a];
-          rule = "腭化";
-          note = `${L.a.toLowerCase()} + y 融合成 /${map[L.a]}/`;
-        } else if ((L.a === "T" || L.a === "D") && P && (isV(P.a) || P.a === "R") && isV(F.a)) {
-          L.ipa = "ɾ";
-          rule = rule ? rule + "＋闪音" : "闪音";
-          note =
-            (note ? note + "；" : "") +
-            `${L.a === "T" ? "t" : "d"} 夹在元音之间，美式读成轻快的 [ɾ]（像很快的 d）`;
-        } else if (isV(L.a) && isV(F.a)) {
-          if (["IY", "EY", "AY", "OY"].includes(L.a)) {
-            b.phones[0].ipa = "ʲ" + F.ipa;
-            rule = "滑音";
-            note = "前一个元音以 /i/ 收尾，中间自然带出轻微的 /j/";
-          } else if (["UW", "OW", "AW"].includes(L.a)) {
-            b.phones[0].ipa = "ʷ" + F.ipa;
-            rule = "滑音";
-            note = "前一个元音以 /u/ 收尾，中间自然带出轻微的 /w/";
-          } else if (L.a === "ER") {
-            rule = "r 连读";
-            note = "r 音直接接到下一个元音";
-          }
-        } else if (!isV(L.a) && isV(F.a)) {
-          if (!rule) {
-            rule = "连读";
-            note = `词尾辅音 ${L.ipa} 直接接到下一个词的元音，听起来像一个词`;
-          }
-        } else if (!isV(L.a) && L.a === F.a) {
-          L.ipa = "";
-          rule = "同辅音合并";
-          note = `两个 ${F.ipa} 只发一次，稍微拉长`;
-        } else if (
-          (L.a === "T" || L.a === "D") &&
-          P &&
-          !isV(P.a) &&
-          P.a !== "R" &&
-          !isV(F.a) &&
-          a.phones.length > 2
-        ) {
-          L.ipa = "";
-          rule = "省音";
-          note = `辅音之间的 ${L.a.toLowerCase()} 通常省略不发`;
-        } else if (STOPS.has(L.a) && (STOPS.has(F.a) || F.a === "CH" || F.a === "JH")) {
-          L.ipa = L.ipa + "̚";
-          rule = "不完全爆破";
-          note = `${L.ipa.replace("̚", "")} 只做口型、不送气，紧接下一个辅音`;
-        }
-        if (rule) {
-          joins[i] = rule === "不完全爆破" || rule === "省音" ? " " : "‿";
-          linking.push({
-            type: "linking",
-            span: text.slice(a.start, b.end),
-            _i: i,
-            _a: a,
-            _b: b,
-            rule,
-            note,
-            local: true,
-          });
-        }
-      }
-      for (const t of toks) {
-        if (t.weak && !t.noNote && WEAK_NOTE[t.lower] && !weakSeen.has(t.lower) && weakSeen.size < 4) {
-          weakSeen.add(t.lower);
-          linking.push({
-            type: "linking",
-            span: t.orig,
-            _a: t,
-            rule: "弱读",
-            note: WEAK_NOTE[t.lower],
-            local: true,
-          });
-        }
-      }
-
-      stdParts.push(toks.map((t) => (t.citation ? wordIPA(t.citation) : t.lower)).join(" "));
-      linkParts.push(
-        toks
-          .map(
-            (t, i) =>
-              (t.phones ? wordIPA(t.phones, !t.weak) : t.lower) + (i < toks.length - 1 ? joins[i] : ""),
-          )
-          .join(""),
-      );
+      const toks = ph.map(toToken);
+      collectVocab(toks, sentenceStart, threshold, seenLemma, words);
+      sentenceStart = endsSentence(text, ph);
+      const joins = linkPhrase(toks, text, linking);
+      noteWeakForms(toks, weakSeen, linking);
+      stdParts.push(standardIpa(toks));
+      linkParts.push(linkedIpa(toks, joins));
     }
-
-    for (const l of linking) {
-      const ip = (t) => (t.phones ? wordIPA(t.phones, !t.weak) : t.lower);
-      l.ipa = l._b
-        ? ip(l._a) + (l.rule === "不完全爆破" || l.rule === "省音" ? " " : "‿") + ip(l._b)
-        : ip(l._a);
-      delete l._a;
-      delete l._b;
-      delete l._i;
-    }
-    linking.sort((x, y) => (x.rule === "弱读") - (y.rule === "弱读"));
-    const oov = [
-      ...new Set(
-        phrases
-          .flat()
-          .map((t) => norm(t.orig))
-          .filter((w) => !pronOf(w) && !pronOf(lemmaOf(w))),
-      ),
-    ];
     return {
       ipa: { type: "ipa", standard: stdParts.join(" | "), linked: linkParts.join(" | "), local: true },
-      oov,
-
-      linking: linking.slice(0, 12),
+      oov: outOfVocabulary(phrases),
+      linking: finishLinking(linking).slice(0, 12),
       words,
     };
   }
