@@ -25,7 +25,20 @@ function median(a) {
   return s[s.length >> 1] || 10;
 }
 
-function pageParagraphs(items, bodySize, bodyFont = null) {
+const sameLine = (cur, x, y, h) => {
+  const gap = cur ? x - cur.xEnd : 0;
+  return cur && !cur.eol && Math.abs(y - cur.y) < h * 0.5 && gap > -h && gap < h * 4;
+};
+
+function appendToLine(cur, it, x, h) {
+  const gap = x - cur.xEnd;
+  const spaced = gap > h * 0.15 && !/[\s-]$/.test(cur.text) && !/^\s/.test(it.str);
+  cur.text += (spaced ? " " : "") + it.str;
+  cur.xEnd = x + it.width;
+  cur.chars[it.fontName] = (cur.chars[it.fontName] || 0) + it.str.length;
+}
+
+function groupLines(items, bodySize) {
   const lines = [];
   let cur = null;
   for (const it of items) {
@@ -33,47 +46,47 @@ function pageParagraphs(items, bodySize, bodyFont = null) {
       if (it.hasEOL && cur) cur.eol = true;
       continue;
     }
-    const x = it.transform[4],
-      y = it.transform[5],
-      h = Math.abs(it.transform[3]) || it.height || bodySize;
-    const gap = cur ? x - cur.xEnd : 0;
-    if (cur && !cur.eol && Math.abs(y - cur.y) < h * 0.5 && gap > -h && gap < h * 4) {
-      cur.text += (gap > h * 0.15 && !/[\s-]$/.test(cur.text) && !/^\s/.test(it.str) ? " " : "") + it.str;
-      cur.xEnd = x + it.width;
-      cur.chars[it.fontName] = (cur.chars[it.fontName] || 0) + it.str.length;
-    } else {
+    const [, , , sy, x, y] = it.transform;
+    const h = Math.abs(sy) || it.height || bodySize;
+    if (sameLine(cur, x, y, h)) appendToLine(cur, it, x, h);
+    else {
       cur = { text: it.str, x, y, xEnd: x + it.width, h, chars: { [it.fontName]: it.str.length } };
       lines.push(cur);
     }
     if (it.hasEOL) cur.eol = true;
   }
+  return lines;
+}
+
+function isParaBreak(p, prev, l, bodyFont) {
+  if (!p) return true;
+  if (!prev) return false;
+  const dy = prev.y - l.y;
+  const sizeChange = Math.abs(l.h - prev.h) > Math.max(1, prev.h * 0.18);
+  const fontChange = l.font !== prev.font && (l.font === bodyFont || prev.font === bodyFont);
+  const ended = /[.?!:"”)]$/.test(prev.text);
+  const bigGap = dy > prev.h * 1.75;
+  if (sizeChange || fontChange || bigGap) return true;
+  if (dy < -prev.h) return ended || /^\d{1,4}$/.test(l.text);
+  const shortEnd = ended && prev.xEnd < p.maxX - prev.h * 3;
+  const indent = l.x > p.minX + prev.h * 0.8 && Math.abs(dy) < prev.h * 2;
+  return shortEnd || indent;
+}
+
+const dominantFont = (chars) => Object.entries(chars).sort((a, b) => b[1] - a[1])[0][0];
+
+function buildParas(lines, bodyFont) {
   const paras = [];
-  let p = null,
-    prev = null;
+  let p = null;
+  let prev = null;
   for (const l of lines) {
     l.text = l.text.replace(/\s+/g, " ").trim();
     if (!l.text) continue;
-    l.font = Object.entries(l.chars).sort((a, b) => b[1] - a[1])[0][0];
-    let brk = !p;
-    if (p && prev) {
-      const dy = prev.y - l.y;
-      const sizeChange = Math.abs(l.h - prev.h) > Math.max(1, prev.h * 0.18);
-      const fontChange = l.font !== prev.font && (l.font === bodyFont || prev.font === bodyFont);
-      const ended = /[.?!:"”)]$/.test(prev.text);
-      const colJump = dy < -prev.h;
-      const bigGap = dy > prev.h * 1.75;
-      const shortEnd = ended && prev.xEnd < p.maxX - prev.h * 3;
-      const indent = l.x > p.minX + prev.h * 0.8 && Math.abs(dy) < prev.h * 2;
-      brk =
-        sizeChange ||
-        fontChange ||
-        bigGap ||
-        (colJump ? ended || /^\d{1,4}$/.test(l.text) : shortEnd || indent);
-    }
-    if (brk) {
+    l.font = dominantFont(l.chars);
+    if (isParaBreak(p, prev, l, bodyFont)) {
       p = { lines: [], h: l.h, font: l.font, minX: l.x, maxX: l.xEnd };
       paras.push(p);
-    } else if (prev && prev.y - l.y < -prev.h) {
+    } else if (prev.y - l.y < -prev.h) {
       p.minX = l.x;
       p.maxX = l.xEnd;
     }
@@ -82,26 +95,32 @@ function pageParagraphs(items, bodySize, bodyFont = null) {
     p.maxX = Math.max(p.maxX, l.xEnd);
     prev = l;
   }
-  return paras
+  return paras;
+}
+
+const joinLine = (text, t) => {
+  if (!text) return t;
+  if (!/[A-Za-z]-$/.test(text)) return text + " " + t;
+  return (/^[a-z]/.test(t) ? text.slice(0, -1) : text) + t;
+};
+
+function headingLevel(q, text, bodySize, bodyFont) {
+  if (q.h > bodySize * 1.45) return "h2";
+  const short = q.lines.length <= 2 && text.length < 120 && !/[.,;:]$/.test(text);
+  const bigger = q.h > bodySize * 1.08 && text.length < 160;
+  const otherFont = short && bodyFont && q.font !== bodyFont && /^[A-Z0-9]/.test(text);
+  return bigger || otherFont ? "h3" : "p";
+}
+
+const isPageNoise = (text) => text.length <= 1 || /^(\d{1,4}|page \d+( of \d+)?|\d+ \/ \d+)$/i.test(text);
+
+function pageParagraphs(items, bodySize, bodyFont = null) {
+  return buildParas(groupLines(items, bodySize), bodyFont)
     .map((q) => {
-      let text = "";
-      for (const t of q.lines)
-        text = !text
-          ? t
-          : /[A-Za-z]-$/.test(text)
-            ? (/^[a-z]/.test(t) ? text.slice(0, -1) : text) + t
-            : text + " " + t;
-      const short = q.lines.length <= 2 && text.length < 120 && !/[.,;:]$/.test(text);
-      const level =
-        q.h > bodySize * 1.45
-          ? "h2"
-          : (q.h > bodySize * 1.08 && text.length < 160) ||
-              (short && bodyFont && q.font !== bodyFont && /^[A-Z0-9]/.test(text))
-            ? "h3"
-            : "p";
-      return { text, level };
+      const text = q.lines.reduce(joinLine, "");
+      return { text, level: headingLevel(q, text, bodySize, bodyFont) };
     })
-    .filter((q) => q.text.length > 1 && !/^(\d{1,4}|page \d+( of \d+)?|\d+ \/ \d+)$/i.test(q.text));
+    .filter((q) => !isPageNoise(q.text));
 }
 
 function mainFont(items) {
@@ -133,62 +152,106 @@ function joinPages(pagesParas) {
   return pagesParas;
 }
 
+const PDF_OPTIONS = () => ({
+  isEvalSupported: false,
+  cMapUrl: chrome.runtime.getURL("lib/pdfjs/cmaps/"),
+  cMapPacked: true,
+  standardFontDataUrl: chrome.runtime.getURL("lib/pdfjs/standard_fonts/"),
+});
+
+function showLoadError(e) {
+  console.warn("[ft:pdf] getDocument failed", e);
+  doc.innerHTML = `<div id="empty" class="err"><span></span><br><br>如果是本机档案（file://），请到 chrome://extensions → FastTranslate → 详细资料，打开「允许存取档案网址」，或用上方「打开本地 PDF」。</div>`;
+  doc.querySelector("#empty span").textContent = "无法读取 PDF：" + e.message;
+}
+
+async function showTitle(pdf) {
+  const meta = await pdf.getMetadata().catch(() => null);
+  const title = meta?.info?.Title || srcName;
+  $("title").textContent = title;
+  document.title = `${title}（双语）`;
+  return title;
+}
+
+async function pageItems(pdf) {
+  const pages = [];
+  for (let n = 1; n <= pdf.numPages; n++) pages.push((await (await pdf.getPage(n)).getTextContent()).items);
+  return pages;
+}
+
+function layoutParagraphs(pages) {
+  const flat = pages.flat();
+  const bodySize = median(flat.filter((i) => i.str?.trim()).map((i) => Math.abs(i.transform[3])));
+  const bodyFont = mainFont(flat);
+  return joinPages(pages.map((items) => pageParagraphs(items, bodySize, bodyFont)));
+}
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function renderPages(paged) {
+  doc.innerHTML = "";
+  const jobs = [];
+  paged.forEach((paras, k) => {
+    doc.append(el("div", "pg", `— 第 ${k + 1} 页 —`));
+    for (const para of paras) {
+      doc.append(el(para.level, "en", para.text));
+      if (!FTBi.needsTranslation(para.text)) continue;
+      const zh = el("div", "zh wait", "…");
+      doc.append(zh);
+      jobs.push({ text: para.text, zh });
+    }
+  });
+  return jobs;
+}
+
+async function translateBatch(batch, title) {
+  try {
+    const out = await FTBi.translate(
+      batch.map((j) => j.text),
+      { context: `PDF 文件：${title}` },
+    );
+    batch.forEach((j, k) => {
+      j.zh.textContent = out[k] || "";
+      j.zh.classList.remove("wait");
+    });
+  } catch (e) {
+    console.warn("[ft:pdf] translate batch failed", e);
+    batch.forEach((j) => {
+      j.zh.textContent = "翻译失败：" + e.message;
+      j.zh.classList.add("err");
+    });
+    failed += batch.length;
+  }
+}
+
+async function translateJobs(jobs, title) {
+  total = jobs.length;
+  prog();
+  for (let i = 0; i < jobs.length; i += BATCH_SIZE) {
+    const batch = jobs.slice(i, i + BATCH_SIZE);
+    await translateBatch(batch, title);
+    done = Math.min(total, i + batch.length);
+    prog();
+  }
+}
+
 async function load(src) {
   doc.innerHTML = `<div id="empty">读取 PDF…</div>`;
   total = done = failed = 0;
   prog();
   let pdf;
   try {
-    pdf = await pdfjs.getDocument({
-      ...src,
-      isEvalSupported: false,
-      cMapUrl: chrome.runtime.getURL("lib/pdfjs/cmaps/"),
-      cMapPacked: true,
-      standardFontDataUrl: chrome.runtime.getURL("lib/pdfjs/standard_fonts/"),
-    }).promise;
+    pdf = await pdfjs.getDocument({ ...src, ...PDF_OPTIONS() }).promise;
   } catch (e) {
-    console.warn("[ft:pdf] getDocument failed", e);
-    doc.innerHTML = `<div id="empty" class="err"><span></span><br><br>如果是本机档案（file://），请到 chrome://extensions → FastTranslate → 详细资料，打开「允许存取档案网址」，或用上方「打开本地 PDF」。</div>`;
-    doc.querySelector("#empty span").textContent = "无法读取 PDF：" + e.message;
-    return;
+    return showLoadError(e);
   }
-  const meta = await pdf.getMetadata().catch(() => null);
-  const title = meta?.info?.Title || srcName;
-  $("title").textContent = title;
-  document.title = `${title}（双语）`;
-
-  const pages = [];
-  for (let n = 1; n <= pdf.numPages; n++) pages.push((await (await pdf.getPage(n)).getTextContent()).items);
-  const bodySize = median(
-    pages
-      .flat()
-      .filter((i) => i.str?.trim())
-      .map((i) => Math.abs(i.transform[3])),
-  );
-  const bodyFont = mainFont(pages.flat());
-  const paged = joinPages(pages.map((items) => pageParagraphs(items, bodySize, bodyFont)));
-
-  doc.innerHTML = "";
-  const jobs = [];
-  paged.forEach((paras, k) => {
-    const pg = document.createElement("div");
-    pg.className = "pg";
-    pg.textContent = `— 第 ${k + 1} 页 —`;
-    doc.append(pg);
-    for (const para of paras) {
-      const en = document.createElement(para.level);
-      en.className = "en";
-      en.textContent = para.text;
-      doc.append(en);
-      if (FTBi.needsTranslation(para.text)) {
-        const zh = document.createElement("div");
-        zh.className = "zh wait";
-        zh.textContent = "…";
-        doc.append(zh);
-        jobs.push({ text: para.text, zh });
-      }
-    }
-  });
+  const title = await showTitle(pdf);
+  const jobs = renderPages(layoutParagraphs(await pageItems(pdf)));
   if (!jobs.length) {
     doc.insertAdjacentHTML(
       "afterbegin",
@@ -196,30 +259,7 @@ async function load(src) {
     );
     return;
   }
-  total = jobs.length;
-  prog();
-  for (let i = 0; i < jobs.length; i += BATCH_SIZE) {
-    const b = jobs.slice(i, i + BATCH_SIZE);
-    try {
-      const out = await FTBi.translate(
-        b.map((j) => j.text),
-        { context: `PDF 文件：${title}` },
-      );
-      b.forEach((j, k) => {
-        j.zh.textContent = out[k] || "";
-        j.zh.classList.remove("wait");
-      });
-    } catch (e) {
-      console.warn("[ft:pdf] translate batch failed", e);
-      b.forEach((j) => {
-        j.zh.textContent = "翻译失败：" + e.message;
-        j.zh.classList.add("err");
-      });
-      failed += b.length;
-    }
-    done = Math.min(total, i + b.length);
-    prog();
-  }
+  await translateJobs(jobs, title);
 }
 
 $("file").onchange = async (e) => {

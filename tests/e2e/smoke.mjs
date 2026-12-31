@@ -22,6 +22,8 @@ const json = (r, code, o) => {
   r.writeHead(code, { "content-type": "application/json" });
   r.end(JSON.stringify(o));
 };
+let pdfBytes = null;
+const PDF_HTML = `<!doctype html><meta charset=utf-8><body style="font:12px Georgia;margin:60px"><h1 style="font-size:30px">Lighthouse Report</h1><p>${TEXT}</p><p>The harbor was quiet for the rest of the evening, and nobody wanted to leave.</p></body>`;
 const srv = http.createServer((q, r) => {
   if (q.url === "/v1/models") {
     r.writeHead(200, { "content-type": "application/json" });
@@ -63,6 +65,10 @@ const srv = http.createServer((q, r) => {
       json(r, 200, { text: ZH });
     });
     return;
+  }
+  if (q.url === "/doc.pdf" && pdfBytes) {
+    r.writeHead(200, { "content-type": "application/pdf" });
+    return r.end(pdfBytes);
   }
   r.writeHead(200, { "content-type": "text/html; charset=utf-8" });
   r.end(q.url.startsWith("/multi") ? multi$ : page$);
@@ -234,6 +240,27 @@ try {
     (x) => x.visible && x.spinners === 0 && L.cjkCount(x.tr) >= 4 && !!x.ipa,
     8000,
   );
+  const pdfPage = await browser.newPage();
+  await pdfPage.setContent(PDF_HTML);
+  pdfBytes = Buffer.from(await pdfPage.pdf({ format: "A4" }));
+  await pdfPage.goto(
+    `chrome-extension://${extId}/pdf.html?file=${encodeURIComponent(`http://127.0.0.1:${port}/doc.pdf`)}`,
+  );
+  const pdfView = await pdfPage
+    .waitForFunction(() => document.querySelectorAll(".zh:not(.wait)").length >= 2, { timeout: 8000 })
+    .then(() =>
+      pdfPage.evaluate(() => ({
+        h: [...document.querySelectorAll("h2,h3")].map((e) => e.tagName + ":" + e.textContent),
+        en: [...document.querySelectorAll("p.en")].map((e) => e.textContent.slice(0, 20)),
+        zh: [...document.querySelectorAll(".zh")].map((e) => e.textContent.slice(0, 6)),
+      })),
+    )
+    .catch(async (e) => ({ error: e.message, html: (await pdfPage.content()).slice(0, 300) }));
+  await pdfPage.close();
+  const pdfOk =
+    pdfView.h?.[0] === "H2:Lighthouse Report" &&
+    pdfView.en?.length === 2 &&
+    pdfView.zh?.every((z) => /燈塔|當老/.test(z));
   const inSlot = await pop.evaluate(() => !!document.querySelector("#ft-card-slot fast-translate-root"));
   const popupOk = pr.ok && inSlot;
   if (!popupOk)
@@ -287,13 +314,14 @@ try {
     multiOk &&
     downOk &&
     popupOk &&
+    pdfOk &&
     customOk &&
     v1Ok &&
     fallbackOk;
   const customDetail = customOk
     ? "ok"
     : "FAIL " + JSON.stringify(cr.card).slice(0, 200) + " body=" + JSON.stringify(cBody).slice(0, 200);
-  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 400)} inSlot=${inSlot} | fab on/off=${multiOk ? "ok" : "?"} bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
+  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | pdf=${pdfOk ? "ok" : "FAIL " + JSON.stringify(pdfView)} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 400)} inSlot=${inSlot} | fab on/off=${multiOk ? "ok" : "?"} bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) {
   detail = e.message;
 }
