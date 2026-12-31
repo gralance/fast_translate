@@ -3,6 +3,12 @@
 
   const SECTIONS = ["tr", "ipa", "link", "vocab"];
 
+  /**
+   * Stores a finished card section.
+   * @param {object} me card state
+   * @param {"tr"|"ipa"|"link"|"vocab"} name
+   * @param {object} data
+   */
   function applySection(me, name, data) {
     if (name === "tr") {
       me.translation = data.text;
@@ -13,6 +19,11 @@
     me.sec[name] = "done";
   }
 
+  /**
+   * Initial state of a translation card.
+   * @param {string} text selected text
+   * @returns {object}
+   */
   function newCardState(text) {
     return {
       text,
@@ -44,15 +55,34 @@
     };
   }
 
+  /**
+   * Tells whether no card section is still loading.
+   * @returns {boolean}
+   */
   const allSectionsDone = (me) => SECTIONS.every((n) => me.sec[n] !== "loading");
 
+  /**
+   * Tells whether shadowing is recording or being scored.
+   * @returns {boolean}
+   */
   const isRecBusy = (me) => me.rec === "recording" || me.rec === "starting" || me.rec === "scoring";
 
+  /**
+   * Status line for the speech engine in use.
+   * @param {{engine: string, warn?: string}} m
+   * @returns {string}
+   */
   const speakingStatus = (m) =>
     m.engine === "system" ? (m.warn ? "云端语音失败，改用系统语音" : "系统语音") : `语音：${m.engine}`;
 
   const MIC_DENIED_MSG = "尚未授权麦克风：请点扩展图标打开设定页，按「授权麦克风」后再试。";
 
+  /**
+   * Diagnostic suffix shown when a card times out.
+   * @param {object|null} d background diagnostics
+   * @param {object} me card state
+   * @returns {string}
+   */
   function diagnosisText(d, me) {
     const rx = `卡片收到 ${me.rx.received}`;
     if (!d) return ` 〔诊断：背景程式没有回应，${rx}〕`;

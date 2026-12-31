@@ -49,6 +49,7 @@ export default [
       ],
       complexity: ["error", 15],
       "max-depth": ["error", 4],
+      "max-lines": ["error", { max: 600, skipBlankLines: true }],
     },
   },
   { ignores: ["extension/lib/pdfjs/**", "extension/lib/vendor/**", "node_modules/**", "bench/**"] },

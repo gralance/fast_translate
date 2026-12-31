@@ -16,6 +16,10 @@ const markApp = (up) => {
   app = { url: LOCAL_SERVER, up, at: Date.now() };
 };
 
+/**
+ * Tells whether the local App answers (cached briefly unless fresh).
+ * @returns {Promise<boolean>}
+ */
 function isAppUp({ fresh = false } = {}) {
   if (
     !fresh &&
@@ -52,6 +56,10 @@ async function bgEngines(s) {
 
 const profileOf = (e, s) => (e.id === "custom" ? FTOAI.customEndpoint(s) : FTOAI.openaiEndpoint(s));
 
+/**
+ * Engine state for the settings page.
+ * @returns {Promise<object>}
+ */
 async function engineStatus() {
   const s = await getSettings();
   const appUp = await isAppUp({ fresh: true });
@@ -64,6 +72,11 @@ async function engineStatus() {
   };
 }
 
+/**
+ * Checks a custom endpoint by listing its models.
+ * @param {{baseUrl?: string, key?: string, model?: string}} draft unsaved form values
+ * @returns {Promise<{baseUrl: string, models: string[]}>}
+ */
 async function testCustomEndpoint({ baseUrl, key, model }) {
   const s = await getSettings();
   const url = FTOAI.normalizeBaseUrl(baseUrl ?? s.customBaseUrl);
@@ -90,6 +103,10 @@ function noEngineError(errors) {
 }
 
 let appApi = { url: "", v1: undefined };
+/**
+ * Whether the current App speaks /v1 (undefined until known).
+ * @returns {boolean|undefined}
+ */
 const appV1 = () => (appApi.url === LOCAL_SERVER ? appApi.v1 : undefined);
 const rememberAppV1 = (v1) => {
   appApi = { url: LOCAL_SERVER, v1 };
@@ -145,6 +162,14 @@ const profileTranslate = (ep, text, lang, signal) =>
     );
   });
 
+/**
+ * Card translation through the engine chain.
+ * @param {string} text
+ * @param {string} lang source language
+ * @param {object} s settings
+ * @param {AbortSignal} signal
+ * @returns {Promise<{text: string, engine: string}>}
+ */
 async function translateCard(text, lang, s, signal) {
   const errors = [];
   for (const e of await bgEngines(s)) {
@@ -169,6 +194,7 @@ async function translateCard(text, lang, s, signal) {
 }
 
 let biCache;
+/** Clears the page-translation cache. */
 const resetTranslateCache = () => biCache?.map.clear();
 function biSystemPrompt(context, langs = []) {
   const other = [...new Set(langs.filter((l) => l && l !== "en"))];
@@ -207,6 +233,13 @@ const biViaLocal = (model, items, langs) =>
     items.map((t, k) => localServerTranslate(t, model, AbortSignal.timeout(BI_LOCAL_TIMEOUT_MS), langs[k])),
   );
 
+/**
+ * Translates page paragraphs (cached) for bilingual mode.
+ * @param {string[]} texts
+ * @param {string} [context] page title or similar
+ * @param {string[]} [langs] detected source languages
+ * @returns {Promise<{out: string[], engine: string|null}>}
+ */
 async function biTranslate(texts, context = "", langs = []) {
   biCache ??= new FTUtil.LRU(3000);
   const s = await getSettings();
@@ -236,6 +269,7 @@ async function biTranslate(texts, context = "", langs = []) {
   throw noEngineError(errors);
 }
 
+/** Loads the local model in the App ahead of use. */
 async function warmLocalModel() {
   const s = await getSettings();
   const m = FTEngine.LOCAL_MODELS[s.localModel];

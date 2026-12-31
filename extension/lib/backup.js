@@ -5,6 +5,10 @@
   const STORES = ["attempts", "enrich"];
   const isSecret = (k) => /key$/i.test(k);
 
+  /**
+   * Collects every store and the settings (secrets removed) into a backup object.
+   * @returns {Promise<object>}
+   */
   async function snapshot() {
     const data = {};
     for (const st of STORES) data[st] = await FTStore.entries(st);
@@ -38,6 +42,10 @@
     await chrome.storage.local.set({ ft_backups: keep });
   }
 
+  /**
+   * Downloads a JSON backup of saved data and settings (without API keys).
+   * @returns {Promise<string>} the backup date stamp
+   */
   async function run() {
     const d = new Date();
     const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -56,11 +64,17 @@
     return stamp;
   }
 
+  /** Runs a backup when the last one is about a day old. */
   async function runIfDue() {
     const { ft_backup_last = 0 } = await chrome.storage.local.get("ft_backup_last");
     if (Date.now() - ft_backup_last >= DAY - 5 * 60 * 1000) await run();
   }
 
+  /**
+   * Restores stores and settings from a backup object.
+   * @param {object} obj parsed backup file
+   * @throws {Error} when obj is not a FastTranslate backup
+   */
   async function restore(obj) {
     if (obj?.app !== "FastTranslate" || !obj.data) throw new Error("不是 FastTranslate 备份档");
     for (const st of STORES)

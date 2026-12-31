@@ -2,6 +2,11 @@
   if (g.FTLimiter) return;
   const abortError = () => new DOMException("aborted", "AbortError");
 
+  /**
+   * Creates a concurrency limiter.
+   * @param {number} max concurrent tasks
+   * @returns {{run: (signal: AbortSignal|undefined, fn: () => Promise<any>) => Promise<any>}}
+   */
   function create(max) {
     let active = 0;
     const queue = [];

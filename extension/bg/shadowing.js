@@ -64,6 +64,10 @@ function recordingProblem(r) {
   return `声音太短（${r.seconds.toFixed(1)} 秒，峰值 ${r.peak.toFixed(3)}），请念完整句再按结束。`;
 }
 
+/**
+ * Starts shadowing recording and reports the state to the card.
+ * @param {(m: object) => boolean} post
+ */
 async function handleRecStart(post) {
   try {
     const r = await toOffscreen({ type: "rec-start" });
@@ -78,6 +82,11 @@ async function handleRecStart(post) {
   }
 }
 
+/**
+ * Stops recording, scores the attempt and posts the result.
+ * @param {{text: string}} msg
+ * @param {(m: object) => boolean} post
+ */
 async function handleRecStop(msg, post) {
   const r = await stopRecording().catch((e) => ({ ok: false, error: errText(e) }));
   if (!r?.ok) return post({ type: "rec", state: "error", error: r?.error || "录音模块没有回应" });
@@ -108,6 +117,10 @@ async function handleRecStop(msg, post) {
   }
 }
 
+/**
+ * Stops the offscreen recorder.
+ * @returns {Promise<object>} the recording or an error
+ */
 const stopRecording = () =>
   withTimeout(
     chrome.runtime.sendMessage({ target: "offscreen", type: "rec-stop" }),

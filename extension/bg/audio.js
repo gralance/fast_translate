@@ -1,5 +1,10 @@
 /* exported audioCache, ensureOffscreen, resetOffscreen, toOffscreen, pauseAudio, stopAudio, cardPorts, notifyAudioEnded, pickTts, isRealtime, synth, realtimeMsg, speak, handleSpeak */
 const audioCache = new FTUtil.LRU(100);
+/**
+ * Speech engine for the settings.
+ * @param {object} s settings
+ * @returns {"openai"|"system"}
+ */
 function pickTts(s) {
   if (s.ttsEngine === "auto" || s.ttsEngine === "openai") return s.openaiKey ? "openai" : "system";
   return "system";
@@ -44,6 +49,13 @@ async function synthOpenAI(text, rate, s) {
   return FTUtil.bytesToBase64(new Uint8Array(await res.arrayBuffer()));
 }
 
+/**
+ * Synthesizes speech with OpenAI TTS (cached).
+ * @param {string} text
+ * @param {number} rate
+ * @param {object} s settings
+ * @returns {Promise<string>} base64 MP3
+ */
 function synth(text, rate, s) {
   const engine = pickTts(s);
   if (engine === "system") return Promise.reject(new Error("system"));
@@ -64,6 +76,10 @@ function synth(text, rate, s) {
 }
 
 let creatingOffscreen;
+/**
+ * Closes the offscreen document if it exists.
+ * @returns {Promise<boolean>} whether one was closed
+ */
 async function resetOffscreen() {
   if (!(await chrome.offscreen.hasDocument?.().catch(() => false))) return false;
   await chrome.offscreen
@@ -72,6 +88,7 @@ async function resetOffscreen() {
   creatingOffscreen = null;
   return true;
 }
+/** Creates the offscreen document (audio, microphone, dictionary) if needed. */
 async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument?.()) return;
   creatingOffscreen ??= chrome.offscreen.createDocument({
@@ -88,6 +105,11 @@ async function ensureOffscreen() {
   }
 }
 
+/**
+ * Sends a message to the offscreen document, retrying once.
+ * @param {object} msg
+ * @returns {Promise<any>} the offscreen reply
+ */
 async function toOffscreen(msg) {
   for (let attempt = 0; attempt < 2; attempt++) {
     await ensureOffscreen();
@@ -107,6 +129,10 @@ async function toOffscreen(msg) {
   return undefined;
 }
 
+/**
+ * Pauses or resumes all speech output.
+ * @param {boolean} paused
+ */
 async function pauseAudio(paused) {
   if (paused) chrome.tts.pause();
   else chrome.tts.resume();
@@ -116,8 +142,10 @@ async function pauseAudio(paused) {
     );
 }
 const cardPorts = new Set();
+/** Tells every open card that playback ended. */
 const notifyAudioEnded = () => cardPorts.forEach((post) => post({ type: "audio-ended" }));
 
+/** Stops all speech output. */
 async function stopAudio() {
   chrome.tts.stop();
   if (await chrome.offscreen.hasDocument?.())
@@ -126,6 +154,11 @@ async function stopAudio() {
       .catch((e) => console.warn(LOG, "offscreen stop failed", errText(e)));
 }
 
+/**
+ * Tells whether speech uses the OpenAI Realtime API.
+ * @param {object} s settings
+ * @returns {boolean}
+ */
 const isRealtime = (s) => pickTts(s) === "openai" && s.openaiTtsModel.startsWith("gpt-realtime");
 let ephemeralKey = null;
 async function getEphemeralKey(s) {
@@ -142,6 +175,11 @@ async function getEphemeralKey(s) {
   return j.value;
 }
 
+/**
+ * Offscreen message for Realtime speech, with an ephemeral key when needed.
+ * @param {"rt-speak"|"rt-prefetch"} type
+ * @returns {Promise<object>}
+ */
 async function realtimeMsg(type, text, rate, s) {
   const base = {
     type,
@@ -157,6 +195,12 @@ async function realtimeMsg(type, text, rate, s) {
   return r;
 }
 
+/**
+ * Speaks text with the configured engine, falling back to system speech.
+ * @param {string} text
+ * @param {number} rate
+ * @returns {Promise<{engine: string, warn?: string}>}
+ */
 async function speak(text, rate) {
   const s = await getSettings();
   await stopAudio();
@@ -191,6 +235,11 @@ async function speak(text, rate) {
   return { engine: "system", warn };
 }
 
+/**
+ * Handles a card's speak request and reports the engine used.
+ * @param {{text: string, rate?: number}} msg
+ * @param {(m: object) => boolean} post
+ */
 async function handleSpeak(msg, post) {
   try {
     post({ type: "speaking", ...(await speak(msg.text, msg.rate || 1)) });

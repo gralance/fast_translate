@@ -7,6 +7,11 @@
   });
   const CHROME_LABEL = "Chrome 內建";
 
+  /**
+   * Builds the translation engine order: local App, custom endpoint, OpenAI, then Chrome built-in.
+   * @param {{localModel: string, appUp: boolean, customModel: string, openaiKey: string|boolean, openaiModel: string, chromeAvailable: boolean}} state
+   * @returns {{id: string, label: string, model?: string}[]}
+   */
   function chain({ localModel, appUp, customModel, openaiKey, openaiModel, chromeAvailable }) {
     const out = [];
     const m = LOCAL_MODELS[localModel];
@@ -17,6 +22,11 @@
     return out;
   }
 
+  /**
+   * Human-readable engine name for the settings page.
+   * @param {{id: string, label: string}} e
+   * @returns {string}
+   */
   const longLabel = (e) =>
     e.id === "local"
       ? `本地 ${e.label}`
@@ -27,8 +37,19 @@
           : e.label;
 
   const BUILTIN_TARGETS = Object.freeze(["zh-Hant", "zh-TW", "zh", "zh-Hans"]);
+  /**
+   * Tells whether a Translator target language produces Simplified Chinese.
+   * @param {string} t
+   * @returns {boolean}
+   */
   const isSimplifiedTarget = (t) => t === "zh" || t === "zh-Hans";
 
+  /**
+   * Chooses how to use Chrome's Translator given per-target availability.
+   * @param {Record<string, string>} avail availability by target language
+   * @param {boolean} gesture whether a user gesture allows downloading
+   * @returns {{target: string|null, action: "use"|"download"|"need-gesture"|"none"}}
+   */
   function builtinPlan(avail, gesture) {
     const ready = BUILTIN_TARGETS.find((t) => avail[t] === "available");
     if (ready) return { target: ready, action: "use" };
@@ -37,6 +58,11 @@
     return { target: null, action: "none" };
   }
 
+  /**
+   * Reads Chrome Translator availability for every Chinese target.
+   * @param {string} [source]
+   * @returns {Promise<Record<string, string>|null>} null when the API is missing
+   */
   async function builtinAvailability(source = "en") {
     if (!("Translator" in g)) return null;
     const out = {};

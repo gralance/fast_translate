@@ -2,9 +2,20 @@
   if (g.FTUtil) return;
 
   const HTML_ESC = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+  /**
+   * Escapes text for HTML.
+   * @param {*} s
+   * @returns {string}
+   */
   const escapeHtml = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => HTML_ESC[c]);
 
   const maskSecret = (v) => (v ? `set (${String(v).length} chars)` : "");
+  /**
+   * Deep-copies a value with API keys masked.
+   * @param {*} value
+   * @param {string[]} [secrets] known secret strings
+   * @returns {*}
+   */
   function redactSecrets(value, secrets = []) {
     const known = secrets.filter((k) => typeof k === "string" && k.length >= 8);
     const scrub = (str) => {
@@ -21,6 +32,11 @@
     return walk(value, null, 0);
   }
 
+  /**
+   * Base64-encodes bytes in chunks.
+   * @param {Uint8Array} bytes
+   * @returns {string}
+   */
   function bytesToBase64(bytes) {
     let bin = "";
     for (let i = 0; i < bytes.length; i += 0x8000)
@@ -28,6 +44,7 @@
     return btoa(bin);
   }
 
+  /** Least-recently-used cache with a size limit. */
   class LRU {
     constructor(max) {
       this.max = max;
@@ -50,6 +67,11 @@
     }
   }
 
+  /**
+   * Splits a stream of text chunks into lines.
+   * @param {AsyncIterable<string>} chunks
+   * @returns {AsyncGenerator<string>}
+   */
   async function* splitLines(chunks) {
     let buf = "";
     for await (const c of chunks) {
@@ -63,6 +85,11 @@
     if (buf) yield buf;
   }
 
+  /**
+   * Parses one JSON object line; null when it is not one.
+   * @param {string} line
+   * @returns {object|null}
+   */
   function parseJsonLine(line) {
     line = line.trim();
     if (!line.startsWith("{")) return null;
@@ -73,6 +100,11 @@
     }
   }
 
+  /**
+   * Parses the first {...} block in model output.
+   * @param {string} text
+   * @returns {object|null}
+   */
   function extractJsonObject(text) {
     const m = String(text || "").match(/\{[\s\S]*\}/);
     if (!m) return null;
@@ -83,6 +115,12 @@
     }
   }
 
+  /**
+   * Splits linking items into deduplicated main items and weak forms.
+   * @param {object[]} items
+   * @param {{showWeak?: boolean}} [options]
+   * @returns {{main: {item: object, i: number}[], weak: {item: object, i: number}[]}}
+   */
   function organizeLinking(items, { showWeak = true } = {}) {
     const main = [],
       weak = [],

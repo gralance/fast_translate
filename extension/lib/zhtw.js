@@ -10,11 +10,21 @@
     return converter;
   }
 
+  /**
+   * Converts Chinese text to Taiwan Traditional usage (OpenCC s2twp).
+   * @param {string} text
+   * @returns {string}
+   */
   function toTaiwan(text) {
     if (typeof text !== "string" || !HAS_HAN.test(text)) return text;
     return getConverter()(text).replace(/臺/g, "台");
   }
 
+  /**
+   * Applies toTaiwan to every string inside a value.
+   * @param {*} value
+   * @returns {*}
+   */
   function toTaiwanDeep(value) {
     if (typeof value === "string") return toTaiwan(value);
     if (Array.isArray(value)) return value.map(toTaiwanDeep);
@@ -23,6 +33,12 @@
     return value;
   }
 
+  /**
+   * Applies toTaiwanDeep unless the user turned it off.
+   * @param {*} value
+   * @param {object} settings
+   * @returns {*}
+   */
   const localizeZh = (value, settings) => (settings?.zhTaiwanize === false ? value : toTaiwanDeep(value));
 
   g.FTZh = Object.freeze({ toTaiwan, toTaiwanDeep, localizeZh });

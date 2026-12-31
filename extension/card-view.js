@@ -167,6 +167,11 @@
     return `<details class="senses tl"><summary>追踪 ${esc(c.traceId)}（${c.timeline.length} 步）</summary>${rows}</details>`;
   }
 
+  /**
+   * Card inner HTML for a card state; all user text is escaped.
+   * @param {object} c card state
+   * @returns {string}
+   */
   function cardHtml(c) {
     return `
       ${toolbarHtml(c)}

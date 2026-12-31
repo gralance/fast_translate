@@ -44,9 +44,15 @@
     });
   };
   g.FTStore = {
+    /** Reads a value; resolves undefined on error. */
     get: (store, key) => tx(store, "readonly", (s) => s.get(key)).catch(() => undefined),
+    /** Writes a value (key null = auto-increment store). */
     put: (store, key, val) =>
       tx(store, "readwrite", (s) => (key == null ? s.put(val) : s.put(val, key))).catch(() => {}),
+    /**
+     * Lists [key, value] pairs of a store.
+     * @returns {Promise<Array<[any, any]>>}
+     */
     entries: async (store) => {
       const d = await db();
       return new Promise((res) => {
@@ -62,8 +68,11 @@
         req.onerror = () => res(out);
       });
     },
+    /** Lists all values of a store. */
     all: (store) => tx(store, "readonly", (s) => s.getAll()).catch(() => []),
+    /** Counts the values of a store. */
     count: (store) => tx(store, "readonly", (s) => s.count()).catch(() => 0),
+    /** Deletes everything in a store. */
     clear: (store) => tx(store, "readwrite", (s) => s.clear()).catch(() => {}),
   };
 })(self);

@@ -9,7 +9,17 @@
   const errors = [];
   let saveTimer = 0;
 
+  /**
+   * New trace id.
+   * @param {string} [p] prefix
+   * @returns {string}
+   */
   const newId = (p = "t") => `${p}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  /**
+   * Short description of a text for traces (length and first 30 chars).
+   * @param {string} text
+   * @returns {string}
+   */
   const clip = (text) => {
     const t = String(text || "");
     return `${t.length} chars "${t.slice(0, 30)}${t.length > 30 ? "…" : ""}"`;
@@ -30,6 +40,10 @@
     }, 300);
   }
 
+  /**
+   * Stores a trace event in the service worker.
+   * @param {object} ev
+   */
   function record(ev) {
     if (!isSw) return;
     if (ev.error) {
@@ -54,6 +68,13 @@
     } catch {}
   };
 
+  /**
+   * Records a timed step of a trace (sent to the service worker from other contexts).
+   * @param {string} area
+   * @param {string|null} id trace id
+   * @param {string} name
+   * @param {object} [extra]
+   */
   function step(area, id, name, extra) {
     const now = Date.now();
     if (id && !starts.has(id)) {
@@ -74,8 +95,14 @@
     return ev;
   }
 
+  /** Records an error step. */
   const error = (area, id, name, e) => step(area, id, name, { error: errInfo(e) });
 
+  /**
+   * Records uncaught errors and unhandled rejections of this context.
+   * @param {string} area
+   * @param {(source: string) => boolean} [filter]
+   */
   function captureGlobalErrors(area, filter = () => true) {
     g.addEventListener("error", (e) => {
       if (filter(e.filename || "")) error(area, null, "uncaught error", e.error || e.message);
@@ -85,6 +112,10 @@
     });
   }
 
+  /**
+   * Recent traces and errors, restored from session storage after a restart.
+   * @returns {Promise<{traces: object[], errors: object[]}>}
+   */
   async function snapshot() {
     if (!traces.size && chrome.storage?.session) {
       const s = await chrome.storage.session.get(["ft_traces", "ft_errors"]).catch(() => ({}));

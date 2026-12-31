@@ -274,6 +274,7 @@
   const api = Object.freeze({
     segmentCaptions,
     eventsFromJson3,
+    /** Tells whether a caption language is written without spaces. */
     usesUnspacedRules: (lang) => NO_SPACE_LANG.test(lang || ""),
     LIMITS: Object.freeze({ PAUSE_MS, MAX_MS, MAX_MS_PUNCT, MAX_CHARS, MIN_CHARS }),
   });

@@ -25,6 +25,11 @@
   const STOPSETS = Object.fromEntries(Object.entries(STOP).map(([k, v]) => [k, new Set(v)]));
   const HINTS = { es: /[ñ¿¡]/i, de: /[ß]/i, pt: /[ãõ]/i, fr: /[œ]/i };
 
+  /**
+   * Guesses a Latin-script language from stop words and accents.
+   * @param {string} text
+   * @returns {string} language code, "en" by default
+   */
   function latinGuess(text) {
     const words = text.toLowerCase().match(/[a-z\u00c0-\u024f']+/g) || [];
     const score = Object.fromEntries(Object.keys(STOP).map((k) => [k, 0]));
@@ -35,6 +40,11 @@
     return best;
   }
 
+  /**
+   * Tells whether text is mostly Chinese characters.
+   * @param {string} text
+   * @returns {boolean}
+   */
   function isMostlyChinese(text) {
     const s = String(text || "");
     const han = count(s, HAN),
@@ -45,6 +55,11 @@
     return han >= (latin + count(s, CYRILLIC)) * 0.5 || han >= 20;
   }
 
+  /**
+   * Fast script-based language guess.
+   * @param {string} text
+   * @returns {string} language code or "auto"
+   */
   function guess(text) {
     const s = String(text || "");
     const kana = count(s, KANA),
@@ -77,6 +92,7 @@
     return detectorP;
   }
 
+  /** Starts downloading Chrome's LanguageDetector during a user gesture. */
   async function prepareDetector() {
     if (typeof g.LanguageDetector === "undefined" || !g.navigator?.userActivation?.isActive) return;
     const a = await g.LanguageDetector.availability().catch(() => "unavailable");
@@ -88,6 +104,11 @@
     });
   }
 
+  /**
+   * Detects the language, using Chrome's LanguageDetector when the quick guess is unsure.
+   * @param {string} text
+   * @returns {Promise<string>}
+   */
   async function detect(text) {
     const h = guess(text);
     if (decisive(h)) return h;
@@ -114,6 +135,11 @@
     ru: "Russian",
     zh: "Chinese",
   };
+  /**
+   * English name of a language code.
+   * @param {string} l
+   * @returns {string}
+   */
   const langName = (l) => NAMES[l] || "";
 
   g.FTLang = { guess, detect, isMostlyChinese, latinGuess, langName, prepareDetector };

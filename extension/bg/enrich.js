@@ -30,6 +30,10 @@ const useLlmLink = (s) => s.linkEngine === "llm" && hasLlmKey(s);
 const senseMode = (s) => (hasLlmKey(s) ? s.senseEngine : "dict");
 
 let dictLoad = null;
+/**
+ * Loads the local dictionary once (retried after a failure).
+ * @returns {Promise<void>}
+ */
 function ensureDict() {
   dictLoad ??= FTPhon.load(
     chrome.runtime.getURL("data/dict.json"),
@@ -127,6 +131,13 @@ async function runSectionRaw(name, ctx) {
   return { data, cached: false };
 }
 
+/**
+ * Starts (or reuses) the card-section job for a text.
+ * @param {string} text
+ * @param {string} traceId
+ * @param {{claim?: boolean}} [options] claim: a card owns the job, so prefetch cancel won't abort it
+ * @returns {Promise<object>}
+ */
 function startEnrich(text, traceId, { claim = false } = {}) {
   let job = inflight.get(text);
   if (job) trace(traceId, "job reused", { from: job.traceId });
@@ -157,6 +168,7 @@ async function launchSections(text, job) {
 }
 
 let lastConnWarm = 0;
+/** Warms the offscreen document, connections and the local model. */
 async function warmUp() {
   ensureOffscreen().catch((e) => console.warn(LOG, "warm offscreen failed", e));
   if (Date.now() - lastConnWarm < 30000) return;
@@ -169,6 +181,10 @@ async function warmUp() {
     );
 }
 
+/**
+ * Starts analysing a selection before the user opens the card.
+ * @param {string} text
+ */
 async function handlePrefetch(text) {
   const s = await getSettings();
   if (!s.prefetchEnrich) return;
@@ -177,6 +193,10 @@ async function handlePrefetch(text) {
   prefetchAudio(text, s, id);
   await startEnrich(text, id);
 }
+/**
+ * Aborts an unclaimed prefetch job.
+ * @param {string} text
+ */
 function cancelPrefetch(text) {
   const job = inflight.get(text);
   if (!job || job.claimed) return;
@@ -197,6 +217,13 @@ function prefetchAudio(text, s, traceId) {
   }
 }
 
+/**
+ * Streams card sections (translation, IPA, linking, vocabulary) to a card.
+ * @param {string} text
+ * @param {(m: object) => boolean} post
+ * @param {AbortSignal} signal aborted when the card closes
+ * @param {string} traceId
+ */
 async function handleEnrich(text, post, signal, traceId) {
   trace(traceId, "enrich start", { text: FTTrace.clip(text) });
   lastEnrich = { at: Date.now(), step: "start", traceId };
@@ -241,11 +268,16 @@ async function postSection(name, promise, post, signal, traceId) {
   }
 }
 
+/**
+ * In-flight job count and last request, for diagnostics.
+ * @returns {object}
+ */
 const enrichStatus = () => ({
   inflight: inflight.size,
   lastEnrich: lastEnrich && { ...lastEnrich, agoSec: Math.round((Date.now() - lastEnrich.at) / 1000) },
 });
 
+/** Aborts and forgets every job. */
 function clearEnrichJobs() {
   for (const job of inflight.values()) job.ctrl.abort();
   inflight.clear();

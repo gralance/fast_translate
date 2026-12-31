@@ -37,6 +37,11 @@
     "trEngine",
   ]);
 
+  /**
+   * Computes the settings fixes needed for values saved by older versions.
+   * @param {object} stored
+   * @returns {{set: object, remove: string[]}}
+   */
   function migrate(stored) {
     const set = {};
     if (stored.localModel == null) set.localModel = stored.trEngine === "local-7b" ? "7b" : "1.8b";

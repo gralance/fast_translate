@@ -15,6 +15,11 @@
   const translators = new Map();
   const wanted = new Set();
   const dlListeners = new Set();
+  /**
+   * Subscribes to Chrome translation-model download events.
+   * @param {(event: {state: string}) => void} cb
+   * @returns {() => boolean} unsubscribe
+   */
   const onDownload = (cb) => {
     dlListeners.add(cb);
     return () => dlListeners.delete(cb);
@@ -96,6 +101,11 @@
       throw e;
     }
   }
+  /**
+   * Returns a cached Chrome Translator for a source language, or null when unavailable.
+   * @param {string} [lang]
+   * @returns {Promise<object|null>}
+   */
   function getTranslator(lang = "en") {
     if (!lang || lang === "auto" || lang === "zh") return Promise.resolve(null);
     if (translators.has(lang)) return translators.get(lang);
@@ -167,6 +177,12 @@
 
   const detectLang = (t) => (self.FTLang ? self.FTLang.detect(t) : Promise.resolve("en"));
 
+  /**
+   * Translates page texts to Traditional Chinese through the background engines, falling back to Chrome's built-in Translator.
+   * @param {string[]} texts
+   * @param {{context?: string, onEngine?: (engine: string) => void}} [options]
+   * @returns {Promise<string[]>} translations in input order (empty string when one fails)
+   */
   async function translate(texts, { context = "", onEngine } = {}) {
     const out = new Array(texts.length);
     const todo = [],
@@ -210,11 +226,22 @@
     return out;
   }
 
+  /**
+   * Translates one text with Chrome's built-in Translator.
+   * @param {string} text
+   * @param {string} lang source language code
+   * @returns {Promise<string|null>}
+   */
   async function translateBuiltin(text, lang) {
     const [t] = await viaBuiltin([text], [lang]);
     return t ?? null;
   }
 
+  /**
+   * Tells whether text has enough non-Chinese letters to need translation.
+   * @param {string} text
+   * @returns {boolean}
+   */
   function needsTranslation(text) {
     const t = String(text || "");
     if (self.FTLang?.isMostlyChinese(t)) return false;

@@ -210,6 +210,11 @@
     return D.p[w] || inflected(w);
   }
 
+  /**
+   * Looks up a word (or its lemma) in the local dictionary.
+   * @param {string} word
+   * @returns {{lemma: string, ipa: string, pos: string, meaning: string, rank: number, tags?: string}|null}
+   */
   function lookup(word) {
     const w = norm(word);
     const lem = lemmaOf(w);
@@ -417,6 +422,12 @@
     return /[.!?]\s*$/.test(text.slice(end, end + 2));
   };
 
+  /**
+   * Local phonetics analysis: standard and linked IPA, linking notes and vocabulary.
+   * @param {string} text
+   * @param {{threshold?: number}} [opts] word-frequency rank above which words count as vocabulary
+   * @returns {{ipa: object, oov: string[], linking: object[], words: object[]}}
+   */
   function analyze(text, opts = {}) {
     const threshold = opts.threshold ?? 8000;
     const phrases = tokenize(text);
@@ -444,9 +455,19 @@
     };
   }
 
+  /**
+   * Converts an ARPAbet pronunciation to IPA.
+   * @param {string} arpa
+   * @returns {string}
+   */
   const arpaToIpa = (arpa) => wordIPA(parse(arpa));
 
   g.FTPhon = {
+    /**
+     * Loads the dictionary JSON files once.
+     * @param {string} url
+     * @param {string} [extraUrl] extra pronunciations
+     */
     async load(url, extraUrl) {
       if (D) return;
       const [d, extra] = await Promise.all([

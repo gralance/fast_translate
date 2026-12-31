@@ -1,6 +1,11 @@
 (() => {
   if (self.FTBiQueue) return;
 
+  /**
+   * Tells whether a page paragraph is worth translating (long enough, not already Chinese).
+   * @param {string} text
+   * @returns {boolean}
+   */
   function shouldTranslate(text) {
     if (!text || text.length < 4 || text.length > 5000) return false;
     const L = self.FTLang;
@@ -34,6 +39,11 @@
     );
   }
 
+  /**
+   * Creates a priority queue that sends paragraphs to `run` in size-limited batches.
+   * @param {{run: (batch: object[]) => Promise<void>, concurrency?: number, maxItems?: number, maxChars?: number, timeoutMs?: number}} options
+   * @returns {{add: Function, drop: Function, has: Function, pump: Function, takeBatch: Function, clear: Function, size: number, active: number}}
+   */
   function createQueue({ run, concurrency = 3, maxItems = 8, maxChars = 2400, timeoutMs = 30000 }) {
     const pending = new Map();
     let seq = 0;
