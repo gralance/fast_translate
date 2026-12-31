@@ -1,4 +1,3 @@
-// OpenAI 相容用户端（provider profile）纯函数：node --test tests/oaclient.test.js
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

@@ -1,8 +1,6 @@
-// Static checks for the extension (would have caught the missing `audioCache` declaration).
 import globals from "globals";
 import fs from "node:fs";
 
-// background 的模组（bg/*.js）经 importScripts 共用同一个全域：各档以 /* exported a, b */ 宣告对外名称
 const bgGlobals = Object.fromEntries(fs.readdirSync("extension/bg").flatMap((f) => {
   const m = fs.readFileSync(`extension/bg/${f}`, "utf8").match(/\/\* exported ([^*]+)\*\//);
   return m ? m[1].split(",").map((n) => [n.trim(), "writable"]) : [];

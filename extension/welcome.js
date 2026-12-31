@@ -1,4 +1,3 @@
-// 安装后的欢迎页：一个按钮（使用者手势）准备 Chrome 内建翻译（en/ja/ko → 中文）与语言侦测模型，并显示引擎状态
 const $ = (id) => document.getElementById(id);
 const LANGS = { en: "英文", ja: "日文", ko: "韓文" };
 
@@ -31,7 +30,7 @@ $("go").onclick = async () => {
   $("go").disabled = true;
   $("list").textContent = "";
   if (!("Translator" in self)) row("Chrome 內建翻譯")("⚪", "此 Chrome 不支援（翻譯會使用本地模型或 OpenAI）");
-  else await Promise.all([...Object.keys(LANGS).map(prepareTranslator), prepareDetector()]); // 全部在同一個手勢內開始
+  else await Promise.all([...Object.keys(LANGS).map(prepareTranslator), prepareDetector()]);
   $("go").textContent = "完成 ✓";
   renderStatus();
 };

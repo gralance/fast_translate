@@ -1,4 +1,3 @@
-// FastTranslate：在 YouTube 页面主环境拦截播放器自己下载的字幕档（/api/timedtext），转交给 yt.js
 (() => {
   if (window.__ftYtHook) return;
   window.__ftYtHook = true;

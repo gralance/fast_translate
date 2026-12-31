@@ -1,15 +1,13 @@
-// 网页右下角的浮动按钮（日志前缀 [ft:fab]）：点一下整页翻译对照，再点一下回到原文。
-// 只在最上层框架显示；与右键选单 / 快捷键共用 background 的 toggleBilingualPage
 (() => {
   if (window.top !== window || document.documentElement.dataset.ftEmbed) return;
   if (location.protocol === "chrome-extension:") return;
   const VERSION = chrome.runtime.getManifest().version;
   const prev = window.__ftFab;
   if (prev?.version === VERSION) return;
-  try { prev?.teardown?.(); } catch { /* 旧版已失效 */ }
+  try { prev?.teardown?.(); } catch {  }
 
   let host = null, btn = null, busy = false;
-  const isOn = () => !!self.__ftPage?.on; // page.js 与 content script 同一个 isolated world
+  const isOn = () => !!self.__ftPage?.on;
   const paint = () => {
     if (!btn) return;
     const on = isOn();
@@ -36,7 +34,6 @@
     btn = root.querySelector("button");
     paint();
 
-    // 可上下拖曳（位置记在 pageFabY）；拖动超过 4px 不算点击
     let drag = null;
     btn.addEventListener("pointerdown", (e) => { drag = { y0: e.clientY, b0: parseFloat(host.style.bottom), moved: false }; btn.setPointerCapture(e.pointerId); });
     btn.addEventListener("pointermove", (e) => {

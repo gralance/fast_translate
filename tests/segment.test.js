@@ -1,4 +1,3 @@
-// lib/segment.js: caption events → sentences (pure; fixtures in tests/fixtures/captions)
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -47,7 +46,6 @@ for (const [name, lang] of [["ja-manual", "ja"], ["ja-asr", "ja"], ["ja-mixed-as
   test(`invariants: ${name}`, () => {
     const ev = events(name);
     const out = segmentCaptions(ev, lang);
-    // no text lost or duplicated (ignoring whitespace and [Music]-style noise)
     assert.strictEqual(squash(out.map((s) => s.text).join("")), squash(ev.filter((e) => !NOISE.test(e.text)).map((e) => e.text).join("")));
     for (let i = 0; i < out.length; i++) {
       assert.ok(out[i].startMs <= out[i].endMs, `start ≤ end at ${i}`);
@@ -78,15 +76,14 @@ test("a long unpunctuated run is capped (time and chars) without cutting inside 
   }
 });
 
-// Shared CI runners are ~2–4× slower and noisy; keep a strict local budget, a looser one in CI.
 const PERF_BUDGET_MS = process.env.CI ? 250 : 50;
 test(`perf: 10k ASR events in < ${PERF_BUDGET_MS} ms`, () => {
   const ja = ["今日は", "植物が", "太陽の", "光から", "栄養を", "作ります"];
   const ev = Array.from({ length: 10000 }, (_, i) => {
-    const t = i * 400 + Math.floor(i / 13) * 900; // a ~900 ms pause every 13 tokens
+    const t = i * 400 + Math.floor(i / 13) * 900;
     return { text: ja[i % 6], startMs: t, endMs: t + 2000 };
   });
-  segmentCaptions(ev.slice(0, 200), "ja"); // warm-up (Intl.Segmenter construction)
+  segmentCaptions(ev.slice(0, 200), "ja");
   const t0 = performance.now();
   const out = segmentCaptions(ev, "ja");
   const ms = performance.now() - t0;

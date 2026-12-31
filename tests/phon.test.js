@@ -1,4 +1,3 @@
-// 本地词典音标：ARPAbet → IPA、查词、变化形规则（node --test tests/）
 const test = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");

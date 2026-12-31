@@ -1,7 +1,3 @@
-// Fetch a small sample of Japanese / Korean sentences with Mandarin translations from Tatoeba (CC BY 2.0 FR).
-// Output: bench/data/tatoeba-{ja,ko}.json — each item keeps id + author for attribution.
-//   node bench/fetch-tatoeba.mjs [jaPages=30] [koPages=15]     (10 sentences per page, ~1 request/s)
-// Only re-run to refresh the sample; the eval scripts read the committed JSON and never touch the network.
 import fs from "node:fs";
 import path from "node:path";
 

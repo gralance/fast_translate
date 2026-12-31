@@ -1,12 +1,10 @@
-// FTLimiter：同時進行的非同步工作上限（超過就排隊；被中止的排隊工作直接放棄）
-//   釋放名額時直接交給下一個排隊者（不先歸還），新來的呼叫不能插隊而超過上限
 (function (g) {
   if (g.FTLimiter) return;
   const abortError = () => new DOMException("aborted", "AbortError");
 
   function create(max) {
     let active = 0;
-    const queue = []; // [{ grant, onAbort, signal }]
+    const queue = [];
 
     function acquire(signal) {
       if (signal?.aborted) return Promise.reject(abortError());
@@ -22,7 +20,7 @@
 
     function release() {
       const next = queue.shift();
-      if (next) next.grant(); // 名額直接轉交，active 不變
+      if (next) next.grant();
       else active--;
     }
 

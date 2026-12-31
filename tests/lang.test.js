@@ -1,4 +1,3 @@
-// 来源语言侦测 + 整页对照筛选（任何非中文语言都翻）
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -22,7 +21,7 @@ test("guess: kana → ja, hangul → ko, Han-only → zh, Latin by function word
   assert.strictEqual(guess(ZH), "zh");
   assert.strictEqual(guess(ES), "es");
   assert.strictEqual(guess(EN), "en");
-  assert.strictEqual(guess("lighthouse keeper"), "en"); // short English selection stays English
+  assert.strictEqual(guess("lighthouse keeper"), "en");
   assert.strictEqual(guess("I have a dog and no cat"), "en");
   assert.strictEqual(guess("¿Dónde está la biblioteca?"), "es");
   assert.strictEqual(guess("12,345"), "auto");
@@ -47,7 +46,7 @@ test("shouldTranslate: any non-Chinese language, junk rules kept", () => {
   assert.ok(shouldTranslate(EN));
   assert.ok(shouldTranslate("Привет, как дела?"));
   assert.ok(!shouldTranslate(ZH));
-  assert.ok(!shouldTranslate("ホーム")); // < 4 chars
+  assert.ok(!shouldTranslate("ホーム"));
   assert.ok(!shouldTranslate("12,345 / 67.8"));
   assert.ok(!shouldTranslate("Home"));
 });

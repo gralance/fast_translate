@@ -1,4 +1,3 @@
-// 划词卡片区块的提示词与解析（node --test tests/）
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");

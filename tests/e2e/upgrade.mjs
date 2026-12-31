@@ -1,6 +1,3 @@
-// Upgrade-path E2E: install an OLD version from git, use it, overwrite the same unpacked dir with the current code,
-// reload the extension WITHOUT clearing data, then trigger the card in a fresh tab and in an already-open tab.
-// Usage (standalone): node tests/e2e/upgrade.mjs [ref ...]     Exported runUpgrade() is used by run.mjs.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -16,7 +13,6 @@ export async function startStatic(html = PAGE) {
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   return { srv, url: `http://127.0.0.1:${srv.address().port}/` };
 }
-/** Mimics an OLD lecture-transcriber app: everything (including /api/ext/translate) is 404. */
 export async function start404(port) {
   const srv = http.createServer((q, r) => { r.writeHead(404, { "content-type": "application/json" }); r.end('{"error":"not found"}'); });
   await new Promise((r) => srv.listen(port, "127.0.0.1", r));
@@ -32,7 +28,6 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
   let step = "start";
   const add = (name, ok, detail) => results.push({ name: `${tag}: ${name}`, ok, detail });
   try {
-    // 1. old version, used like a real user would
     step = "L.exportExtension(ext, ref);"; L.exportExtension(ext, ref);
     L.patchForTest(ext, appPort);
     const { id, sw: oldSw } = await L.install(browser, ext, logs);
@@ -47,28 +42,23 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     await L.dragSelect(page, "p", 0, 12);
     await L.sleep(600);
     await L.altT(oldSw).catch(() => {});
-    await L.sleep(4000); // let it hit the network, IndexedDB, offscreen
+    await L.sleep(4000);
     await page.screenshot({ path: path.join(shotDir, `${ref}-old.png`) });
     const oldVer = await oldSw.evaluate(() => chrome.runtime.getManifest().version);
 
-    // 2. replace files in the SAME dir and reload (like chrome://extensions ⟳), data kept
     step = "L.exportExtension(ext, null);"; L.exportExtension(ext, null);
     L.patchForTest(ext, appPort);
     const oldTarget = oldSw.target;
-    // Load-unpacked of the same path = chrome://extensions ⟳ (in-place update, storage/IndexedDB kept).
-    // (chrome.runtime.reload() unloads CDP-installed extensions, so it can't be used here.)
     await browser.installExtension(ext);
     step = "const sw = await L.attachSw"; const sw = await L.attachSw(browser, id, logs, 15000, oldTarget);
     await L.sleep(1500);
     const newVer = await sw.evaluate(() => chrome.runtime.getManifest().version);
     const keyKept = (await sw.evaluate(() => chrome.storage.local.get("openaiKey"))).openaiKey === "sk-test-fake-key-0000";
     add("reloaded in place, settings kept", (newVer !== oldVer || ref === "HEAD") && keyKept, `${oldVer} → ${newVer}, key kept=${keyKept}`);
-    // 0.9.0 migration: trEngine local-7b → localModel 7b; Claude / Google settings deleted
     const st = await sw.evaluate(() => chrome.storage.local.get(null));
     const gone = ["provider", "trEngine", "anthropicKey", "googleKey"].filter((k) => k in st);
     add("settings migrated (local-7b → 7b, removed providers deleted)", st.localModel === "7b" && !gone.length, `localModel=${st.localModel} left=[${gone}]`);
 
-    // 3a. already-open tab, no refresh
     await page.bringToFront();
     step = "let sel = await"; let sel = await L.dragSelect(page, "p", 1, 12);
     let t0 = Date.now();
@@ -78,7 +68,6 @@ export async function runUpgrade({ ref, appPort, pageUrl, shotDir, results, log 
     add("already-open tab: dot shown", dotOk, `sel ${sel.length} chars; ${JSON.stringify(await L.dotState(page))}`);
     add("already-open tab: card finished (no spinner) with IPA", r.ok && !!r.card.ipa, summarize(r));
 
-    // 3b. fresh tab
     step = "const p2 ="; const p2 = await browser.newPage();
     await p2.goto(pageUrl, { waitUntil: "load" });
     await L.waitReady(p2);

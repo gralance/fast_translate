@@ -1,9 +1,8 @@
-// FastTranslate PDF 双语对照：用 pdf.js 取出文字 → 重组成段落 → 每段英文下方接繁中翻译 → 可打印另存新 PDF
 import * as pdfjs from "./lib/pdfjs/pdf.min.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("lib/pdfjs/pdf.worker.min.mjs");
 
 const $ = (id) => document.getElementById(id);
-const BATCH_SIZE = 12; // 每次送翻译的段落数
+const BATCH_SIZE = 12;
 const doc = $("doc");
 let total = 0, done = 0, failed = 0, srcName = "document";
 
@@ -12,11 +11,9 @@ function prog() {
   $("save").disabled = !total || done < total;
 }
 
-// ---------- 文字 → 段落 ----------
 function median(a) { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1] || 10; }
 
 function pageParagraphs(items, bodySize, bodyFont = null) {
-  // 1) 依内容流顺序组成「行」：y 明显改变、或 x 往回跳（如页码、另一栏）就换行
   const lines = [];
   let cur = null;
   for (const it of items) {
@@ -33,8 +30,6 @@ function pageParagraphs(items, bodySize, bodyFont = null) {
     }
     if (it.hasEOL) cur.eol = true;
   }
-  // 2) 行 → 段落：行距过大、字号/字体改变、上一行以句点结束且明显较短、首行缩排时断段；
-  //    换栏（y 往上跳）时，上一行没结束句子就视为同一段接续
   const paras = [];
   let p = null, prev = null;
   for (const l of lines) {
@@ -57,29 +52,27 @@ function pageParagraphs(items, bodySize, bodyFont = null) {
       p = { lines: [], h: l.h, font: l.font, minX: l.x, maxX: l.xEnd };
       paras.push(p);
     }
-    else if (prev && prev.y - l.y < -prev.h) { p.minX = l.x; p.maxX = l.xEnd; } // 段落接续到新的一栏：以新栏为基准
+    else if (prev && prev.y - l.y < -prev.h) { p.minX = l.x; p.maxX = l.xEnd; }
     p.lines.push(l.text);
     p.minX = Math.min(p.minX, l.x); p.maxX = Math.max(p.maxX, l.xEnd);
     prev = l;
   }
   return paras.map((q) => {
     let text = "";
-    for (const t of q.lines) text = !text ? t : /[A-Za-z]-$/.test(text) ? (/^[a-z]/.test(t) ? text.slice(0, -1) : text) + t : text + " " + t; // 连字号断字接回
+    for (const t of q.lines) text = !text ? t : /[A-Za-z]-$/.test(text) ? (/^[a-z]/.test(t) ? text.slice(0, -1) : text) + t : text + " " + t;
     const short = q.lines.length <= 2 && text.length < 120 && !/[.,;:]$/.test(text);
     const level = q.h > bodySize * 1.45 ? "h2"
       : (q.h > bodySize * 1.08 && text.length < 160) || (short && bodyFont && q.font !== bodyFont && /^[A-Z0-9]/.test(text)) ? "h3" : "p";
     return { text, level };
-  }).filter((q) => q.text.length > 1 && !/^(\d{1,4}|page \d+( of \d+)?|\d+ \/ \d+)$/i.test(q.text)); // 去掉单独的页码
+  }).filter((q) => q.text.length > 1 && !/^(\d{1,4}|page \d+( of \d+)?|\d+ \/ \d+)$/i.test(q.text));
 }
 
-// 正文字体：字元数最多的字体
 function mainFont(items) {
   const c = {};
   for (const i of items) if (i.str) c[i.fontName] = (c[i.fontName] || 0) + i.str.length;
   return Object.entries(c).sort((a, b) => b[1] - a[1])[0]?.[0] || null;
 }
 
-// 跨页接续：上一页最后一段没结束句子、下一页第一段小写开头 → 合并
 function joinPages(pagesParas) {
   for (let k = 1; k < pagesParas.length; k++) {
     const a = pagesParas[k - 1], b = pagesParas[k];
@@ -92,7 +85,6 @@ function joinPages(pagesParas) {
   return pagesParas;
 }
 
-// ---------- 主流程 ----------
 async function load(src) {
   doc.innerHTML = `<div id="empty">读取 PDF…</div>`;
   total = done = failed = 0; prog();
@@ -107,14 +99,13 @@ async function load(src) {
   } catch (e) {
     console.warn("[ft:pdf] getDocument failed", e);
     doc.innerHTML = `<div id="empty" class="err"><span></span><br><br>如果是本机档案（file://），请到 chrome://extensions → FastTranslate → 详细资料，打开「允许存取档案网址」，或用上方「打开本地 PDF」。</div>`;
-    doc.querySelector("#empty span").textContent = "无法读取 PDF：" + e.message; // 讯息可能含网址：不当 HTML
+    doc.querySelector("#empty span").textContent = "无法读取 PDF：" + e.message;
     return;
   }
   const meta = await pdf.getMetadata().catch(() => null);
   const title = meta?.info?.Title || srcName;
   $("title").textContent = title; document.title = `${title}（双语）`;
 
-  // 先扫一次求正文字号
   const pages = [];
   for (let n = 1; n <= pdf.numPages; n++) pages.push((await (await pdf.getPage(n)).getTextContent()).items);
   const bodySize = median(pages.flat().filter((i) => i.str?.trim()).map((i) => Math.abs(i.transform[3])));
@@ -165,7 +156,7 @@ $("mode").onclick = () => {
   const z = document.body.classList.toggle("zh-only");
   $("mode").textContent = z ? "翻譯對照" : "只看中文";
 };
-$("save").onclick = () => window.print(); // 在列印视窗选「另存为 PDF」
+$("save").onclick = () => window.print();
 
 const url = new URLSearchParams(location.search).get("file");
 if (url) {

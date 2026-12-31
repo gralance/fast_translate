@@ -14,8 +14,8 @@ test("never exceeds max, even when a new caller arrives as a slot is released", 
   const all = [job(), job(), job()];
   await tick();
   assert.strictEqual(running, 2);
-  gates.shift().resolve();          // 釋放一個：排隊的接手
-  const late = job();               // 同一時間新來的呼叫不可插隊
+  gates.shift().resolve();
+  const late = job();
   await tick();
   assert.strictEqual(running, 2);
   while (gates.length) { gates.shift().resolve(); await tick(); }

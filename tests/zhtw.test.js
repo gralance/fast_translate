@@ -1,4 +1,3 @@
-// FTZh: s2twp conversion (expected values are what OpenCC s2twp actually produces, plus our 臺→台 rule)
 const test = require("node:test");
 const assert = require("node:assert");
 globalThis.OpenCC = require("../extension/lib/vendor/opencc-cn2t.js");

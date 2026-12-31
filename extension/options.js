@@ -1,11 +1,9 @@
-// 設定頁：讀寫 chrome.storage.local；預設值在 lib/settings.js（FT_DEFAULTS）
 const DEFAULTS = FT_DEFAULTS;
 const $ = (id) => document.getElementById(id);
 const esc = FTUtil.escapeHtml;
 const KEYS = ["openaiKey", "customKey"];
 const mask = (k) => (k ? `已儲存（••••${k.slice(-4)}）` : "未設定");
 
-// ---------- 分頁（hash） ----------
 function showTab() {
   const t = (location.hash || "#basic").slice(1);
   document.querySelectorAll("section").forEach((s) => s.classList.toggle("on", s.id === "tab-" + t));
@@ -13,16 +11,12 @@ function showTab() {
 }
 addEventListener("hashchange", showTab); showTab();
 
-// ---------- 載入 ----------
 let cur = {};
 function renderKeys() {
   for (const k of KEYS) { const st = $(k + "-state"); st.textContent = mask(cur[k]); st.classList.toggle("none", !cur[k]); }
 }
 
-// ---------- 翻譯引擎狀態（即時）：本地 App、OpenAI Key、Chrome 內建 → 實際的引擎順序 ----------
-// Chrome 內建翻譯在「網頁」裡執行（content script），擴充頁面的結果不一定相同：兩邊都查，並顯示原始值方便診斷
 const TARGETS = FTEngine.BUILTIN_TARGETS;
-// 注入到網頁執行（不能引用外部變數）：回傳每個目標語言的 availability 原始值
 function pageAvailability(targets) {
   if (!("Translator" in self)) return { api: false };
   return Promise.all(targets.map((t) => Translator.availability({ sourceLanguage: "en", targetLanguage: t }).then((a) => [t, a], (e) => [t, `error: ${e.name}: ${e.message}`])))
@@ -35,7 +29,6 @@ async function builtinDiag() {
     const [tab] = await chrome.tabs.query({ url: ["http://*/*", "https://*/*"] });
     if (tab) web = { url: new URL(tab.url).host, ...(await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: pageAvailability, args: [TARGETS] }))[0].result };
   } catch (e) { web = { api: false, error: e.message }; }
-  // 翻譯實際在網頁裡執行：以網頁結果為準。擴充頁面的結果不可靠（實測：網頁回報 available，擴充頁面卻回報 unavailable）
   if (!web?.api) return { ext, web, state: web ? "unsupported" : "unknown" };
   const plan = FTEngine.builtinPlan(web.avail, false);
   return { ext, web, state: plan.action === "use" ? "available" : plan.action === "need-gesture" ? "downloadable" : "unavailable" };
@@ -50,9 +43,9 @@ async function renderEngineStatus() {
   ]);
   const chrome$ = diag.state;
   if (!st?.ok) { box.textContent = "無法取得狀態：" + (st?.error || "背景程式沒有回應"); return; }
-  const chromeOk = chrome$ === "available"; // 需下載的模型要先在這裡按按鈕下載（使用者手勢），網頁上才能用
+  const chromeOk = chrome$ === "available";
   lastChromeState = chrome$;
-  $("dl").hidden = chromeOk; // 網頁裡已可用：不需要下載按鈕（擴充頁面的回報在某些 Chrome 上不準）
+  $("dl").hidden = chromeOk;
   if (chromeOk) $("tmsg").textContent = "網頁中已可用 ✓";
   const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, customModel: st.customModel, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
   const model = FTEngine.LOCAL_MODELS[st.localModel];
@@ -80,16 +73,15 @@ const STATUS_KEYS = ["localModel", "openaiKey", "openaiModel", "customBaseUrl", 
 function fillForm(s) {
   for (const k in DEFAULTS) {
     const el = $(k);
-    if (!el || KEYS.includes(k)) continue; // 金钥栏位永远留空，只显示遮罩状态
+    if (!el || KEYS.includes(k)) continue;
     if (typeof DEFAULTS[k] === "boolean") { el.checked = s[k]; continue; }
     el.value = s[k];
-    if (el.tagName === "SELECT" && el.value !== s[k]) el.value = DEFAULTS[k]; // 舊值已不在選單中
+    if (el.tagName === "SELECT" && el.value !== s[k]) el.value = DEFAULTS[k];
   }
 }
 chrome.storage.local.get(DEFAULTS, (s) => { cur = s; fillForm(s); renderKeys(); renderEngineStatus(); });
-setInterval(() => { if (!document.hidden) renderEngineStatus(); }, 10000); // App 開關時自動更新
+setInterval(() => { if (!document.hidden) renderEngineStatus(); }, 10000);
 
-// ---------- 自動儲存 ----------
 let flashT;
 function flash() { $("saved").classList.add("show"); clearTimeout(flashT); flashT = setTimeout(() => $("saved").classList.remove("show"), 1200); }
 async function save(o) {
@@ -97,7 +89,6 @@ async function save(o) {
   if (Object.keys(o).some((k) => STATUS_KEYS.includes(k))) renderEngineStatus();
 }
 
-// Base URL：只接受 http / https（空白＝不使用）；无效时显示错误、不储存
 function baseUrlValue(el) {
   const raw = el.value.trim(), url = raw ? FTOAI.normalizeBaseUrl(raw) : "";
   const err = $("customBaseUrl-err");
@@ -106,7 +97,6 @@ function baseUrlValue(el) {
   return url;
 }
 
-// 栏位 → 储存值；金钥留空時絕不覆寫已存的金鑰（回传 null＝不储存）
 function fieldValue(k, el) {
   if (KEYS.includes(k)) { const v = el.value.trim(); if (v) el.value = ""; return v || null; }
   if (k === "customBaseUrl") return baseUrlValue(el);
@@ -127,7 +117,6 @@ document.querySelectorAll("[data-clear]").forEach((b) => (b.onclick = () => {
   $(k).value = ""; save({ [k]: "" });
 }));
 
-// 測試連線：GET {base}/models（由背景程式发出；金钥不经过页面显示）
 $("customTest").onclick = async () => {
   const msg = $("customMsg");
   const baseUrl = baseUrlValue($("customBaseUrl"));
@@ -163,7 +152,6 @@ $("dl").onclick = async () => {
     renderEngineStatus();
   } catch (e) { t.textContent = `失敗：${e.name}: ${e.message}`; }
 };
-// ---------- 麥克風授權（擴充頁面才能彈出授權視窗） ----------
 $("mic").onclick = async () => {
   try {
     const s = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -173,7 +161,6 @@ $("mic").onclick = async () => {
 };
 navigator.permissions?.query({ name: "microphone" }).then((p) => { if (p.state === "granted") $("micmsg").textContent = " 已授權 ✓"; });
 
-// ---------- 發音報告 ----------
 const CAT = {
   th: "th 音 /θ ð/", v_w: "v 與 w", l_n: "l 與 n", r: "r 音", final_consonant: "詞尾輔音", vowel_length: "長短元音",
   ae_e: "/æ/ 與 /ɛ/", schwa: "弱讀 /ə/", flap_t: "閃音 t", linking: "連音", word_stress: "單字重音",
@@ -188,7 +175,6 @@ async function report() {
   for (const a of all.slice(-30)) for (const p of a.patterns || []) { counts[p.category] = (counts[p.category] || 0) + 1; tips[p.category] = p.tip; }
   const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const dims = ["accuracy", "fluency", "linking", "prosody"], names = { accuracy: "準確", fluency: "流暢", linking: "連音", prosody: "重音語調" };
-  // 紀錄內容來自網頁選取文字與模型輸出：一律跳脫，避免在擴充頁面執行注入的 HTML
   $("report").innerHTML = `
     <p>共 ${all.length} 次跟讀 · 最近 10 次平均 <b>${avg(recent.map((a) => a.overall))}</b> 分（最早 10 次 ${avg(first.map((a) => a.overall))} 分）</p>
     <p>${dims.map((d) => `${names[d]} ${avg(recent.map((a) => a.scores?.[d]))}`).join(" · ")}</p>
@@ -210,7 +196,6 @@ $("clear").onclick = async () => {
   await FTStore.clear("enrich"); await FTStore.clear("audio"); cacheStats();
 };
 
-// ---------- 備份 / 還原 ----------
 const bkMsg = (t) => ($("bkmsg").textContent = " " + t);
 function showLast() {
   chrome.storage.local.get("ft_backup_last", ({ ft_backup_last }) => bkMsg(ft_backup_last ? `上次備份：${new Date(ft_backup_last).toLocaleString()}` : "尚未備份"));
@@ -231,7 +216,6 @@ $("bkFile").onchange = async (e) => {
   e.target.value = "";
 };
 
-// ---------- 版本 / 疑難排解 ----------
 $("ver").textContent = "v" + chrome.runtime.getManifest().version;
 const dbgMsg = (t) => ($("dbgMsg").textContent = " " + t);
 $("heal").onclick = async () => {

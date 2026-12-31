@@ -1,6 +1,5 @@
-// Offscreen（日志前缀 [ft:offscreen]）：本地词典/连音引擎常驻、音频播放（MP3 / Realtime PCM 串流）、持久音频缓存、跟读录音
 const DICT_URL = chrome.runtime.getURL("data/dict.json");
-const dictReady = FTPhon.load(DICT_URL, chrome.runtime.getURL("data/cmu-extra.json")); // 一启动就载入词典，常驻内存
+const dictReady = FTPhon.load(DICT_URL, chrome.runtime.getURL("data/cmu-extra.json"));
 
 let mp3 = null;
 let ctx = null;
@@ -8,7 +7,7 @@ let sources = [];
 let nextTime = 0;
 let playToken = 0;
 
-const rtCache = new Map(); // key -> { chunks: Float32Array[], done, error, listeners:Set }
+const rtCache = new Map();
 
 function stopAll() {
   playToken++;
@@ -18,7 +17,6 @@ function stopAll() {
   nextTime = 0;
 }
 
-// 播放结束：通知背景程式（卡片的暂停钮回复原状）
 const audioEnded = () => chrome.runtime.sendMessage({ type: "ft-audio-ended" }).catch(() => {});
 
 function audioCtx() {
@@ -114,7 +112,6 @@ function realtimeFetch({ key, text, rate, model, voice, ek }) {
       if (ev.response?.status && ev.response.status !== "completed") return fail(`Realtime 回应状态：${ev.response.status}`);
       entry.done = true; emit();
       ws.close();
-      // 持久保存，离线也能播放
       FTStore.put("audio", key, { pcm: f32ToI16(concatF32(entry.chunks)).buffer, ts: Date.now() });
     } else if (ev.type === "error") {
       clearTimeout(timer);
@@ -147,7 +144,6 @@ function playEntry(entry) {
       if (entry.error && !started) { entry.listeners.delete(pump); resolve({ ok: false, error: entry.error }); }
       if (entry.done) {
         entry.listeners.delete(pump);
-        // 完成却没有任何音频：不能让 promise 永远悬着
         if (!started) resolve({ ok: false, error: entry.error || "Realtime 没有返回音频" });
       }
     };
@@ -156,10 +152,9 @@ function playEntry(entry) {
   });
 }
 
-// ---------------- 跟读录音 ----------------
 let rec = null;
-let recStarting = null; // 启动中（等麦克风）的 promise：重复的 rec-start 共用，不会开出第二个麦克风串流
-let lastRec = null, lastRate = 16000; // Float32Array + 实际采样率
+let recStarting = null;
+let lastRec = null, lastRate = 16000;
 const REC_RATE = 16000;
 
 function startRec() {
@@ -171,10 +166,9 @@ function startRec() {
 async function openRecorder() {
   stopAll();
   const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-  // 只使用 MacBook 内建麦克风（使用者要求）：不用蓝牙耳机、不用 Teams/Zoom 等虚拟装置
   const isBuiltIn = (d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications" && /MacBook|Built-in|内建|內建/i.test(d.label);
   let devs = await navigator.mediaDevices.enumerateDevices();
-  if (devs.every((d) => !d.label)) { // 还没取得权限时看不到名称：先开一次再关掉，以取得名称
+  if (devs.every((d) => !d.label)) {
     (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop());
     devs = await navigator.mediaDevices.enumerateDevices();
   }
@@ -190,11 +184,9 @@ async function openRecorder() {
     proc.onaudioprocess = (e) => bufs.push(new Float32Array(e.inputBuffer.getChannelData(0)));
     src.connect(proc);
     proc.connect(c.destination);
-    // offscreen 没有用户手势，AudioContext 可能处于 suspended，onaudioprocess 就不会触发
     if (c.state !== "running") await c.resume().catch((e) => console.warn("[ft:offscreen] rec AudioContext resume failed", e));
     rec = { rate: c.sampleRate, stream, c, proc, bufs, timer: setTimeout(() => stopRec(), 60000) };
   } catch (e) {
-    // 不要让麦克风一直开着
     stream.getTracks().forEach((t) => t.stop());
     c?.close().catch(() => {});
     throw e;
@@ -226,7 +218,6 @@ function stopRec() {
   const rawSeconds = f.length / rate;
   let peak = 0;
   for (let i = 0; i < f.length; i++) peak = Math.max(peak, Math.abs(f[i]));
-  // 去掉前后静音（门槛随音量调整，避免小声时整段被切掉）
   const th = Math.min(0.015, peak * 0.1);
   let a = 0, b = f.length - 1;
   while (a < f.length && Math.abs(f[a]) < th) a++;
@@ -236,7 +227,6 @@ function stopRec() {
   return { b64: wavB64(f, rate), seconds: f.length / rate, rawSeconds, peak, ctxState };
 }
 
-// getUserMedia 错误名称 → 给使用者看的讯息（MIC_DENIED 由 content.js 转成授权说明）
 const MIC_ERRORS = {
   NotAllowedError: "MIC_DENIED",
   NotFoundError: "找不到麦克风：请确认已接上麦克风或耳机",
@@ -246,7 +236,6 @@ const MIC_ERRORS = {
   BuiltInMissing: "找不到 MacBook 内建麦克风（只允许使用内建麦克风）",
 };
 
-// ---------------- 消息 ----------------
 chrome.runtime.onMessage.addListener((msg, _s, send) => {
   if (msg.target !== "offscreen") return;
   (async () => {
@@ -291,7 +280,6 @@ chrome.runtime.onMessage.addListener((msg, _s, send) => {
       case "stop":
         stopAll();
         return { ok: true };
-      // 暂停 / 继续：MP3 用 audio 元素，Realtime 与录音回放用 AudioContext suspend/resume
       case "pause":
         mp3?.pause();
         if (ctx?.state === "running") await ctx.suspend();

@@ -1,13 +1,3 @@
-// Segmentation eval for YouTube Japanese / Korean captions (npm run eval:segment; < 1 min; no network).
-//
-// Ground truth: sentence boundaries of human-punctuated Tatoeba sentences (bench/data/tatoeba-*.json, CC BY 2.0 FR).
-// We simulate caption tracks from that text, run the segmenters, and score the predicted boundaries:
-//   - "asr":    punctuation stripped, text cut into tokens (ja: 1–4 chars, can cut inside words; ko: words),
-//               grouped into 1–3 s events; timing from a speaking rate with jitter; at true sentence ends a pause
-//               drawn from a lognormal (some ends get NO pause), plus random mid-sentence pauses
-//   - "manual": punctuation kept, caption lines of 8–24 chars cut at random positions, 100–300 ms between lines
-// Systems: lib/segment.js (new), the 0.7 English splitter (what yt.js used for spaced languages), fixed 3 s windows.
-// Output: tables on stdout + bench/segment-eval-results.md + bench/segment-eval-results.json
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -16,8 +6,7 @@ const require = createRequire(import.meta.url);
 const HERE = path.dirname(new URL(import.meta.url).pathname);
 const { segmentCaptions, LIMITS } = require("../extension/lib/segment.js");
 
-// ---------- utilities ----------
-function rng(seed) { // mulberry32
+function rng(seed) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
@@ -27,10 +16,8 @@ const lognormal = (r, median, sigma) => { const u = Math.max(1e-9, r()), v = r()
 const pct = (a, q) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(q * s.length))]; };
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 
-// ---------- simulation ----------
 const DEFAULT_SIM = { charsPerSec: { ja: 7.5, ko: 5.5 }, jitter: 0.3, endPauseMedian: 600, endPauseSigma: 0.5, pNoEndPause: 0.25, pMidPause: 0.04 };
 
-/** One document = several consecutive sentences. Returns { events, truth: Set<offset>, sentences } (offsets in squashed text). */
 function simulateAsr(sentences, lang, sim, r) {
   const events = [];
   const truth = new Set();
@@ -39,7 +26,6 @@ function simulateAsr(sentences, lang, sim, r) {
   sentences.forEach((sent, si) => {
     const plain = sent.replace(PUNCT, lang === "ko" ? " " : "").replace(/\s+/g, " ").trim();
     if (!plain) return;
-    // tokens: ko words; ja random 1–4 char pieces (ASR cuts anywhere)
     const toks = [];
     if (lang === "ko") toks.push(...plain.split(" "));
     else { const cs = [...plain.replace(/\s+/g, "")]; for (let i = 0; i < cs.length;) { const n = 1 + Math.floor(r() * 4); toks.push(cs.slice(i, i + n).join("")); i += n; } }
@@ -54,7 +40,6 @@ function simulateAsr(sentences, lang, sim, r) {
     });
     truth.add(offset);
   });
-  // YouTube ASR events cover 1–3 s; the player gives each word its own start time, so events stay word-level here
   return { events, truth, total: offset };
 }
 
@@ -79,7 +64,6 @@ function simulateManual(sentences, lang, sim, r) {
   return { events, truth, total: off };
 }
 
-// ---------- systems ----------
 const SYSTEMS = {
   "segment.js (new)": (ev, lang) => segmentCaptions(ev, lang),
   "0.7 English splitter": (ev) => segmentCaptions(ev, "en"),
@@ -95,10 +79,8 @@ const SYSTEMS = {
   },
 };
 
-// ---------- scoring ----------
 function score(doc, segs) {
   const { events, truth, total } = doc;
-  // token boundary offsets → index, for the ±1 event tolerance
   const tokEnds = [];
   let o = 0;
   for (const e of [...events].sort((a, b) => a.startMs - b.startMs)) { o += squash(e.text).length; tokEnds.push(o); }
@@ -133,7 +115,6 @@ function aggregate(scores, r, maxMs) {
   };
 }
 
-// ---------- run ----------
 function loadSentences(lang) {
   const f = path.join(HERE, "data", `tatoeba-${lang}.json`);
   return JSON.parse(fs.readFileSync(f, "utf8")).items.map((x) => x.text.trim()).filter((s) => /[。！？!?.]$/.test(s));
@@ -163,7 +144,6 @@ for (const lang of ["ja", "ko"]) {
     for (const [name, a] of Object.entries(res)) md.push(row(name, a));
   }
 }
-// sensitivity: how much do the ASR results depend on the pause assumptions?
 md.push("\n### Sensitivity (ASR, segment.js only): F1 ±1 event for different pause assumptions\n");
 md.push("| lang | pause at sentence end: none for | median end pause 400 ms | 700 ms | 1000 ms |\n|---|---|---|---|---|");
 json.sensitivity = {};

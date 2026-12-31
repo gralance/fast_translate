@@ -1,12 +1,10 @@
-// 纯函数单元测试（不需要 Chrome）：node --test tests/util.test.js
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
 
-globalThis.self ??= globalThis; // lib 檔以 self 挂全域
+globalThis.self ??= globalThis;
 require(path.join(__dirname, "../extension/lib/util.js"));
 require(path.join(__dirname, "../extension/lib/settings.js"));
-// bitrans 只在呼叫 translate 时才碰 chrome.*；needsTranslation 是纯函数
 require(path.join(__dirname, "../extension/lib/lang.js"));
 require(path.join(__dirname, "../extension/lib/bitrans.js"));
 const { escapeHtml, bytesToBase64, LRU, splitLines, parseJsonLine, extractJsonObject } = globalThis.FTUtil;
@@ -25,8 +23,8 @@ test("bytesToBase64 matches Buffer for large inputs (chunked)", () => {
 test("LRU evicts least recently used", () => {
   const c = new LRU(2);
   c.set("a", 1); c.set("b", 2);
-  c.get("a");          // a 变成最近使用
-  c.set("c", 3);       // 应淘汰 b
+  c.get("a");
+  c.set("c", 3);
   assert.strictEqual(c.get("b"), undefined);
   assert.strictEqual(c.get("a"), 1);
   assert.strictEqual(c.get("c"), 3);
@@ -76,7 +74,7 @@ test("organizeLinking: dedupes pairs and weak forms, groups weak forms separatel
   const { main, weak } = FTUtil.organizeLinking(items);
   assert.deepEqual(main.map((x) => `${x.item.span}|${x.item.rule}`), ["picked it|连读", "picked it|闪音"]);
   assert.deepEqual(weak.map((x) => x.item.span), ["the", "of", "to"]);
-  assert.deepEqual(weak.map((x) => x.i), [0, 2, 6]); // original indices kept for playback
+  assert.deepEqual(weak.map((x) => x.i), [0, 2, 6]);
   assert.equal(FTUtil.organizeLinking(items, { showWeak: false }).weak.length, 0);
   assert.deepEqual(FTUtil.organizeLinking(undefined), { main: [], weak: [] });
 });

@@ -1,13 +1,9 @@
-// FTTrace：每次划词请求一个 trace id，各环节记录 `[ft:<area>] <id> <step> +<ms>`（service worker / content / offscreen 共用）
-// - service worker：保存最近 50 个 trace 与 50 个错误（内存 + chrome.storage.session），供卡片/设定页取得除错报告
-// - content / offscreen：自己记一份（卡片时间线用），并转送给 service worker
-// 绝不记录金钥；选取文字只记长度与前 30 个字元
 (function (g) {
   if (g.FTTrace) return;
   const MAX_TRACES = 50, MAX_ERRORS = 50, MAX_STEPS = 80;
   const isSw = typeof ServiceWorkerGlobalScope !== "undefined" && g instanceof ServiceWorkerGlobalScope;
-  const starts = new Map(); // id -> t0（本环境）
-  const traces = new Map(); // 只在 service worker：id -> { id, at, steps: [] }
+  const starts = new Map();
+  const traces = new Map();
   const errors = [];
   let saveTimer = 0;
 
@@ -23,7 +19,6 @@
     }, 300);
   }
 
-  /** service worker：收下一个步骤（本地或其他环境转来的） */
   function record(ev) {
     if (!isSw) return;
     if (ev.error) { errors.push(ev); while (errors.length > MAX_ERRORS) errors.shift(); }
@@ -39,9 +34,8 @@
     scheduleSave();
   }
 
-  const forward = (ev) => { try { chrome.runtime.sendMessage({ type: "ft-trace", ev }).catch(() => {}); } catch { /* 扩展已重新载入 */ } };
+  const forward = (ev) => { try { chrome.runtime.sendMessage({ type: "ft-trace", ev }).catch(() => {}); } catch {  } };
 
-  /** 记一个步骤；回传事件（卡片时间线用） */
   function step(area, id, name, extra) {
     const now = Date.now();
     if (id && !starts.has(id)) { starts.set(id, now); if (starts.size > 200) starts.delete(starts.keys().next().value); }
@@ -55,14 +49,13 @@
 
   const error = (area, id, name, e) => step(area, id, name, { error: errInfo(e) });
 
-  /** 全域错误捕捉（只记自己的程式码；content script 用 filter 排除网页本身的错误） */
   function captureGlobalErrors(area, filter = () => true) {
     g.addEventListener("error", (e) => { if (filter(e.filename || "")) error(area, null, "uncaught error", e.error || e.message); });
     g.addEventListener("unhandledrejection", (e) => { if (filter(String(e.reason?.stack || ""))) error(area, null, "unhandled rejection", e.reason); });
   }
 
   async function snapshot() {
-    if (!traces.size && chrome.storage?.session) { // service worker 刚被唤醒：从 session storage 取回
+    if (!traces.size && chrome.storage?.session) {
       const s = await chrome.storage.session.get(["ft_traces", "ft_errors"]).catch(() => ({}));
       for (const t of s.ft_traces || []) if (!traces.has(t.id)) traces.set(t.id, t);
       if (!errors.length) errors.push(...(s.ft_errors || []));

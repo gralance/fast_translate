@@ -1,5 +1,3 @@
-// FTStore：IndexedDB 持久缓存（background service worker 与 offscreen 共用）
-// stores: enrich（大模型结果）, audio（朗读音频）, attempts（跟读评分记录）
 (function (g) {
   let dbP = null;
   function db() {
@@ -17,7 +15,6 @@
     });
     return dbP;
   }
-  // 缓存只是加速用：任何操作超过 STORE_TIMEOUT_MS 就当作没命中，绝不让调用方卡住
   const STORE_TIMEOUT_MS = 1500;
   const withTimeout = (p, what) => {
     let timer;
@@ -32,7 +29,7 @@
       const req = fn(t.objectStore(store));
       t.oncomplete = () => res(req?.result);
       t.onerror = () => rej(t.error);
-      t.onabort = () => rej(t.error || new Error(`[ft:store] transaction aborted (${store})`)); // 例如超出配额
+      t.onabort = () => rej(t.error || new Error(`[ft:store] transaction aborted (${store})`));
     });
   };
   g.FTStore = {

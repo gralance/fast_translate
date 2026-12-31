@@ -1,17 +1,13 @@
-// FastTranslate content script（日志前缀 [ft:content]）：取得选取文字、本地即时翻译、显示卡片（Shadow DOM）、跟读评分
 (() => {
-  // 可重复注入：扩展更新后 background 会把新版注入已开启的分页。同版本且仍连线 → 不重复；否则拆掉旧的再启动
   const VERSION = chrome.runtime.getManifest().version;
   const prev = window.__fastTranslate;
   if (prev?.version === VERSION && prev.alive?.()) return;
-  try { prev?.teardown?.(); } catch { /* 旧版已失效 */ }
+  try { prev?.teardown?.(); } catch {  }
   const life = new AbortController();
   const CAP = { capture: true, signal: life.signal };
-  // 嵌入模式：扩展图示的弹出窗口（popup.html）把卡片直接放在页面里，不浮动、点别处不关闭
   const EMBED = document.documentElement.dataset.ftEmbed === "popup";
   const EMBED_CSS = `.card{position:static!important;width:100%!important;max-height:none!important;box-shadow:none!important;border:0!important;padding:4px 0!important}`;
   const T = (id, step, extra) => FTTrace.step("content", id, step, extra);
-  // 旧版（无法拆除的孤儿 content script）建立的卡片元素：一律移除，免得出现两个小圆点
   const removeForeignHosts = () => document.querySelectorAll("fast-translate-root:not([data-ft-live])").forEach((e) => e.remove());
   removeForeignHosts();
   const hostWatch = new MutationObserver(removeForeignHosts);
@@ -19,12 +15,10 @@
   window.__fastTranslate = {
     version: VERSION,
     alive: () => { try { return !!chrome.runtime?.id; } catch { return false; } },
-    teardown: () => { life.abort(); hostWatch.disconnect(); cardResize?.disconnect(); try { chrome.runtime.onMessage.removeListener(onRuntimeMessage); } catch { /* */ } host?.remove(); },
+    teardown: () => { life.abort(); hostWatch.disconnect(); cardResize?.disconnect(); try { chrome.runtime.onMessage.removeListener(onRuntimeMessage); } catch {  } host?.remove(); },
   };
   FTTrace.captureGlobalErrors("content", (where) => where.includes(chrome.runtime.getURL("")));
 
-  // Chrome 内建翻译（Translator API，离线可用）：引擎链的最后手段（本地 App 与 OpenAI 都不能用时）；与双语对照共用 lib/bitrans.js
-  // 只有背景引擎都失败时才用（才会下载）；下载进度显示在卡片上，下载完成自动补上译文
   FTBi.onDownload((ev) => {
     const me = current;
     if (!me || me.sec.tr !== "fallback" || me.translation) return;
@@ -36,16 +30,13 @@
     ? "Chrome 內建翻譯模型需要下載：點一下網頁任意處即可開始，完成後再選一次文字（或開啟課堂逐字稿 App / 設定 OpenAI API Key）。"
     : `${me.trError || "沒有可用的翻譯引擎"}。請開啟課堂逐字稿 App，或在設定頁填入 OpenAI API Key（此 Chrome 的內建翻譯也無法使用）。`;
 
-  // 选取文字时预热（启动本地词典）
   let warmed = 0;
   document.addEventListener("mouseup", () => {
     if (Date.now() - warmed < 20000 || !getSelection()?.toString().trim()) return;
     warmed = Date.now();
-    // 没有人回覆会 reject；扩展重新载入后 chrome.runtime 也会直接 throw
     try { chrome.runtime.sendMessage({ type: "ft-warm" }).catch(() => {}); } catch {}
   }, CAP);
 
-  // ---------- UI ----------
   let host, root, port, current;
   const esc = FTUtil.escapeHtml;
   const NUM = "①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮";
@@ -93,16 +84,14 @@
     (EMBED && document.getElementById("ft-card-slot") || document.documentElement).appendChild(host);
     root.querySelector(".card").addEventListener("mousedown", (e) => e.stopPropagation());
     const dot = root.querySelector(".dot");
-    dot.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); }); // 保留选取
-    dot.addEventListener("click", () => { dot.hidden = true; prefetchText = null; trigger("dot"); }); // 预取由卡片接手，不取消
+    dot.addEventListener("mousedown", (e) => { e.preventDefault(); e.stopPropagation(); });
+    dot.addEventListener("click", () => { dot.hidden = true; prefetchText = null; trigger("dot"); });
   }
 
-  // ---------- 选取后出现小圆点，点一下打开卡片 ----------
-  // 预取：小圆点出现、选取 ≥2 个词且 300 ms 内没变 → 请 background 先开始分析；选取改变就取消
   const PREFETCH_DELAY_MS = 300;
   let prefetchText = null, prefetchTimer = 0;
   const normalizeSelection = (t) => String(t || "").replace(/\s+/g, " ").trim();
-  const sendBg = (msg) => { try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch { /* 扩展已重新载入 */ } };
+  const sendBg = (msg) => { try { chrome.runtime.sendMessage(msg).catch(() => {}); } catch {  } };
   function cancelPrefetch() {
     clearTimeout(prefetchTimer);
     if (prefetchText) sendBg({ type: "ft-prefetch-cancel", text: prefetchText });
@@ -152,7 +141,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); }, CAP);
 
   const speak = (text, rate) => {
-    if (current?.paused) { current.paused = false; render(); } // 新的朗读：暂停状态归零
+    if (current?.paused) { current.paused = false; render(); }
     port?.postMessage({ type: "speak", text, rate: rate ?? current.rate });
   };
 
@@ -199,7 +188,6 @@
   const placeholder = (label) => `<div class="ph"><span class="spin"></span> ${label}…</div>`;
   const isLoading = (c, name) => c.sec[name] === "loading";
 
-  // 连音清单：去重；最多先显示 LINK_SHOWN 条（其余收在「显示全部」）；弱读集中成一行，超过 WEAK_SHOWN 个就收合
   const LINK_SHOWN = 6, WEAK_SHOWN = 4;
   function linkingItemsHtml(c) {
     const { main, weak } = FTUtil.organizeLinking(c.linking, { showWeak: c.showWeak });
@@ -217,12 +205,11 @@
   function linkingSectionHtml(c) {
     const tag = c.sec.link !== "done" || !c.linking.length ? "" : c.linking.some((l) => l.ai) ? '<span class="tag">规则＋AI</span>' : '<span class="tag local">本地规则</span>';
     const ipa = isLoading(c, "ipa") ? placeholder("音标")
-      : c.ipa ? `<div class="ipa linked" style="margin-top:4px">连读：/${esc(c.ipa.linked)}/</div>` : ""; // 整段只显示连读音标（标准音标太多资讯）
+      : c.ipa ? `<div class="ipa linked" style="margin-top:4px">连读：/${esc(c.ipa.linked)}/</div>` : "";
     const items = isLoading(c, "link") ? placeholder("连音分析") : linkingItemsHtml(c);
-    if (!isLoading(c, "ipa") && !isLoading(c, "link") && !c.ipa && !c.linking.length) return ""; // 非英文：没有连音
+    if (!isLoading(c, "ipa") && !isLoading(c, "link") && !c.ipa && !c.linking.length) return "";
     const n = FTUtil.organizeLinking(c.linking, { showWeak: c.showWeak }).main.length;
-    // 可收合（预设展开，记住使用者的选择）；收合时标题显示数量
-    return `<details class="sec link"${c.linkOpen ? " open" : ""}><summary class="h" style="cursor:pointer">连音${c.linkOpen ? "" : `（${n}）▸`} ${tag}</summary>${ipa}${items}</details>`; // 不重复显示原文（网页上已有）
+    return `<details class="sec link"${c.linkOpen ? " open" : ""}><summary class="h" style="cursor:pointer">连音${c.linkOpen ? "" : `（${n}）▸`} ${tag}</summary>${ipa}${items}</details>`;
   }
 
   function wordHtml(w, i) {
@@ -235,13 +222,11 @@
   }
 
   function vocabSectionHtml(c) {
-    // 预设展开（选项 vocabOpen）；收合时标题显示数量，选择会被记住
     if (isLoading(c, "vocab")) return c.vocabOpen ? `<div class="sec"><div class="h">生词</div>${placeholder("查词典、依语境挑选释义")}</div>` : "";
     if (!c.words.length) return "";
     return `<details class="sec vocab"${c.vocabOpen ? " open" : ""}><summary class="h" style="cursor:pointer">生词（${c.words.length}）${c.vocabOpen ? "" : "▸"}</summary>${c.words.map(wordHtml).join("")}</details>`;
   }
 
-  // 除错模式：卡片上的追踪时间线（步骤、相对毫秒、错误）
   function timelineHtml(c) {
     const rows = c.timeline.map((e) => `<div${e.error ? ' class="bad"' : ""}>+${e.ms}ms ${esc(e.step)}${e.error ? " — " + esc(e.error.message) : e.reason ? " — " + esc(e.reason) : ""}</div>`).join("");
     return `<details class="senses tl"><summary>追踪 ${esc(c.traceId)}（${c.timeline.length} 步）</summary>${rows}</details>`;
@@ -260,7 +245,7 @@
       ${vocabSectionHtml(c)}`;
   }
 
-  const MIC_TIMEOUT_MS = 15000; // 蓝牙耳机切换到通话模式可能要好几秒
+  const MIC_TIMEOUT_MS = 15000;
   function toggleShadowing(c) {
     if (c.rec === "recording") {
       port?.postMessage({ type: "rec-stop", text: c.text, ref: { ...(c.ipa || {}), linking: c.linking } });
@@ -277,7 +262,6 @@
     }, MIC_TIMEOUT_MS);
   }
 
-  // 连音 / 生词区块收合：记住使用者的选择（下次开卡片沿用）
   function bindSectionToggle(card, c, cls, key) {
     card.querySelector(`details.${cls}`)?.addEventListener("toggle", (e) => {
       if (c[key] === e.target.open) return;
@@ -322,8 +306,6 @@
     placeCard();
   }
 
-  // 卡片位置：优先放在选取下方，放不下就放上方，再不行就贴齐视窗顶端并限制高度（内部卷动）；
-  // 永远完整留在视窗内（上下左右各留 8px）。区块陆续到达卡片变高、视窗大小改变时重新计算
   const MARGIN = 8, GAP = 8;
   let anchor = null, cardResize = null;
   function placeCard() {
@@ -339,14 +321,14 @@
     let top;
     if (below + h <= vh - MARGIN) top = below;
     else if (above >= MARGIN) top = above;
-    else top = Math.max(MARGIN, Math.min(below, vh - MARGIN - h)); // 两边都放不下：尽量靠近选取，但不超出视窗
+    else top = Math.max(MARGIN, Math.min(below, vh - MARGIN - h));
     card.style.top = top + "px";
   }
   function position(rect) {
     const card = root.querySelector(".card");
     card.hidden = false;
     anchor = { left: rect.left, top: rect.top, bottom: rect.bottom };
-    if (cardResize?.target !== card) { // 卡片元素可能随 host 重建而换新
+    if (cardResize?.target !== card) {
       cardResize?.disconnect();
       cardResize = new ResizeObserver(placeCard); cardResize.observe(card); cardResize.target = card;
     }
@@ -358,7 +340,6 @@
   const SECTIONS = ["tr", "ipa", "link", "vocab"];
   const SECTION_TIMEOUT_MS = 15000;
 
-  // 区块完成：整块套用
   function applySection(me, name, data) {
     if (name === "tr") { me.translation = data.text; me.trEngine = data.engine || ""; }
     else if (name === "ipa") me.ipa = data;
@@ -367,12 +348,11 @@
     me.sec[name] = "done";
   }
 
-  // 区块失败：改用本地后备（离线词典 / 规则 / Chrome 内建翻译）
   function applyFallback(me, name) {
     const d = me.localData;
     if (name === "tr") {
       me.translation = me.localTranslation || ""; me.trEngine = me.translation ? CHROME_TAG : "";
-      if (!me.builtinStarted) { me.builtinStarted = true; fetchLocalTranslation(me); } // 最后手段；点小圆点的手势还有效，需要时可直接下载模型
+      if (!me.builtinStarted) { me.builtinStarted = true; fetchLocalTranslation(me); }
     }
     else if (name === "ipa") me.ipa = d?.ipa || null;
     else if (name === "link") me.linking = d?.linking || [];
@@ -389,14 +369,12 @@
 
   const isRecBusy = (me) => me.rec === "recording" || me.rec === "starting" || me.rec === "scoring";
 
-  // background → 卡片的讯息：每个区块完成时整块显示（不逐字）；失败的区块用本地结果
   function handlePortMessage(me, m, t0) {
     switch (m.type) {
       case "local": me.localData = m.data; return;
       case "section":
         if (m.failed) {
           applyFallback(me, m.name);
-          // 翻译：本地 App 与 OpenAI 都不能用是正常情况（改用 Chrome 内建）；内建也没有结果才显示错误
           if (m.name === "tr" && m.noEngine) { me.trError = m.message; if (me.builtinDone && !me.translation) me.error = noEngineMsg(me); }
           else if (m.offline) me.offline = true; else if (!me.error) me.error = m.message;
         } else applySection(me, m.name, m.data);
@@ -426,7 +404,6 @@
     render();
   }
 
-  // service worker 被回收或崩溃：别让卡片一直转圈
   function handlePortDisconnect(me) {
     port = null;
     if (!allSectionsDone(me)) {
@@ -437,10 +414,9 @@
     render();
   }
 
-  // 回传是否连线成功
   function connectPort(me, t0) {
     try { port = chrome.runtime.connect({ name: "ft" }); }
-    catch (e) { // 扩展已重新载入：旧 content script 无法再连线
+    catch (e) {
       console.warn("[ft:content] connect failed", e);
       SECTIONS.forEach((n) => (me.sec[n] = "fallback")); me.error = "FastTranslate 已更新，请重新整理此页后再试。";
       render();
@@ -459,7 +435,6 @@
     return true;
   }
 
-  // Chrome 内建翻译：只当本地模型与 OpenAI 都失败时的后备，不先显示
   async function fetchLocalTranslation(me) {
     let out = null;
     try { out = await FTBi.translateBuiltin(me.text, FTLang.guess(me.text).replace(/^auto$/, "en")); }
@@ -468,17 +443,14 @@
     me.builtinDone = true;
     me.localTranslation = out || "";
     if (me.sec.tr !== "fallback" || me.translation) return;
-    // 背景引擎已经失败、而内建翻译比较晚才好：补上后备译文（没有结果就说明原因）
     if (out) { me.translation = out; me.trEngine = CHROME_TAG; me.status = ""; }
-    else if (FTBi.builtinState() === "downloading") return; // 下载完成时由 onDownload 补上
+    else if (FTBi.builtinState() === "downloading") return;
     else if (!me.error) me.error = noEngineMsg(me);
     render();
   }
 
-  // 卡片的追踪步骤：记录到 FTTrace，并放进卡片时间线（除错模式才显示）
   const step = (me, name, extra) => { me.timeline.push(T(me.traceId, name, extra)); if (me.timeline.length > 60) me.timeline.shift(); };
 
-  // 保险：任何区块超过 SECTION_TIMEOUT_MS 还没回来，就改用本地后备并显示原因，绝不无限转圈
   function onWatchdog(me) {
     if (current !== me || allSectionsDone(me)) return;
     const late = SECTIONS.filter((n) => me.sec[n] === "loading");
@@ -490,11 +462,10 @@
     appendDiagnostics(me);
   }
 
-  // 诊断：问背景程式现在的状态（最多等 2 秒），直接显示在卡片上
   async function appendDiagnostics(me) {
     let d = null;
     try {
-      const diag = chrome.runtime.sendMessage({ type: "ft-diag" }); // 扩展重新载入后会同步 throw
+      const diag = chrome.runtime.sendMessage({ type: "ft-diag" });
       d = await Promise.race([diag, new Promise((r) => setTimeout(() => r(null), 2000))]);
     } catch (e) {
       if (current === me) { me.error += ` 〔诊断失败：${e.message}〕`; render(); }
@@ -514,7 +485,6 @@
     return ` 〔诊断：背景 v${d.version}，已运行 ${d.upSec}s，词典${d.dict ? "已载入" : "未载入"}，进行中 ${d.inflight}，最后请求 ${last}${port}，${rx}${ignored}〕`;
   }
 
-  // 卡片设定（除错模式、弱读、区块预设展开）：非同步载入后重画
   function loadCardOptions(me) {
     chrome.storage.local.get({ debugMode: false, showWeak: true, vocabOpen: true, linkOpen: true }).then((r) => {
       if (current !== me) return;
@@ -530,7 +500,6 @@
     startCard(text, rect, via);
   }
 
-  // 打开卡片并开始分析（选取文字与弹出窗口共用）
   function startCard(text, rect, via) {
     const t0 = performance.now();
     ensureHost();

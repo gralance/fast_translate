@@ -1,5 +1,3 @@
-// FastTranslate YouTube 双语字幕（进阶版）
-// 取得播放器下载的整份字幕（任何语言）→ lib/segment.js 合并成完整句子 → 先整份翻译 → 播放时同步显示「英文整句 + 繁中」
 (() => {
   if (window.__ftYt) return;
   window.__ftYt = true;
@@ -12,7 +10,6 @@
   const st = { vid: null, key: null, sents: [], zh: [], lang: "" };
   const vidNow = () => new URL(location.href).searchParams.get("v") || (location.pathname.match(/\/shorts\/([\w-]+)/) || [])[1] || null;
 
-  // ---------- 解析字幕（json3 / XML → 事件；断句交给 lib/segment.js 的纯函数） ----------
   function eventsXml(xml) {
     const doc = new DOMParser().parseFromString(xml, "text/xml");
     const toks = [];
@@ -29,7 +26,6 @@
   const parseEvents = (body) => (body.trim().startsWith("{") ? FTSegment.eventsFromJson3(JSON.parse(body)) : eventsXml(body));
   const isChineseTrack = (lang) => /^(zh|yue)/i.test(lang);
 
-  // ---------- 接收字幕档 ----------
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data?.__ftTimedtext) return;
     const { url, body } = e.data.__ftTimedtext;
@@ -38,12 +34,11 @@
     if (v && v !== vidNow()) return;
     const key = `${v}|${lang}|${u.searchParams.get("kind") || ""}|${tlang || ""}`;
     if (key === st.key) return;
-    // YouTube 自动翻译的轨（tlang）不再翻一次；其余语言都断句 + 翻成繁中（中文轨只转台湾用语）
     if (tlang || !lang) { reset(v); st.key = key; return; }
     const traceId = FTTrace.newId("yt");
     let sents;
     try { sents = FTSegment.segmentCaptions(parseEvents(body), lang); }
-    catch (err) { // 任何错误：不接管，播放器照常显示原生字幕
+    catch (err) {
       FTTrace.error("yt", traceId, "caption segmentation failed, showing native captions", err);
       reset(v); st.key = key; return;
     }
@@ -78,7 +73,6 @@
     }
   }
 
-  // 中文字幕轨：不翻译，只转台湾用语（转换在 background；设定关闭时原样回传）
   async function toTaiwanOnly(texts) {
     const r = await chrome.runtime.sendMessage({ type: "zh-tw", texts });
     if (!r?.ok) throw new Error(r?.error || "繁体转换失败");
@@ -87,12 +81,11 @@
 
   function reset(v) {
     st.vid = v; st.key = null; st.sents = []; st.zh = []; st.last = -2;
-    errMsg = ""; // 上一部影片的错误不要带到新影片
+    errMsg = "";
     if (box) box.hidden = true;
     document.documentElement.classList.remove("ft-yt-on");
   }
 
-  // ---------- 显示 ----------
   const css = document.createElement("style");
   css.textContent = `
   html.ft-yt-on .ytp-caption-window-container{display:none!important}
@@ -126,7 +119,6 @@
     return ans >= 0 && t < a[ans].endMs ? ans : -1;
   }
 
-  // 每 120 ms：换影片就重置；字幕开着时更新位置、大小与目前句子
   function tick() {
     const p = player(), v = video();
     if (st.vid && st.vid !== vidNow()) reset(vidNow());
@@ -139,7 +131,6 @@
     paintSentence(b, find(v.currentTime * 1000));
   }
 
-  // 控制列出现时往上移；字体随播放器高度（14–34 px）再加上使用者微调，最小 8 px
   function layoutBox(b, p) {
     const h = p.clientHeight;
     const controls = !p.classList.contains("ytp-autohide");
@@ -147,13 +138,12 @@
     b.style.fontSize = Math.max(8, Math.max(14, Math.min(34, h * 0.042)) + fontAdj) + "px";
   }
 
-  // 显示第 i 句（-1＝没有）：内容没变就不动 DOM
   function paintSentence(b, i) {
     const key = i + "|" + (i >= 0 ? st.zh[i] : "") + "|" + errMsg;
     if (key === st.last) return;
     st.last = key;
     const [en, zh, er] = b.querySelectorAll("span");
-    en.textContent = i >= 0 && !isChineseTrack(st.lang) ? st.sents[i].text : ""; // 中文轨只显示一行（转换后的繁中）
+    en.textContent = i >= 0 && !isChineseTrack(st.lang) ? st.sents[i].text : "";
     zh.textContent = i >= 0 ? (st.zh[i] ?? "…") : "";
     er.textContent = errMsg;
     en.parentElement.hidden = !en.textContent;
@@ -162,7 +152,6 @@
   }
   setInterval(tick, 120);
 
-  // ---------- 播放器上的开关按钮 ----------
   let btn = null;
   function paintBtn() {
     if (!btn) return;

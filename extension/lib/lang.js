@@ -1,7 +1,3 @@
-// FTLang：来源语言侦测（纯逻辑 + 可选的 Chrome LanguageDetector），供整页对照 / 卡片 / PDF / YouTube 共用
-//   guess(text)  同步启发式：假名 → ja、谚文 → ko、以汉字为主 → zh、拉丁字母 → 用常见虚词猜 en/es/fr/de/pt/it（猜不出就 en）
-//   detect(text) 非同步：启发式能确定（ja/ko/zh）就直接用；拉丁/其他文字再问 Chrome LanguageDetector（有的话）
-//   isMostlyChinese(text) 已经是中文（不用翻）
 (function (g) {
   if (g.FTLang) return;
 
@@ -12,7 +8,6 @@
   const LATIN = /[A-Za-z\u00c0-\u024f]/g;
   const CYRILLIC = /[\u0400-\u04ff]/g;
 
-  // 常见虚词（只当提示；英文是预设）
   const STOP = {
     en: "the and of to is are was were that this with for not you have be it on as at by from".split(" "),
     es: "el la los las de del que y en un una es por con para no se su al lo como más pero sus le ya o este sí porque esta entre cuando muy sin sobre también".split(" "),
@@ -41,7 +36,6 @@
     return han >= (latin + count(s, CYRILLIC)) * 0.5 || han >= 20;
   }
 
-  // 同步猜测："ja" | "ko" | "zh" | "ru" | "en" | "es" | ... | "auto"（无法判断）
   function guess(text) {
     const s = String(text || "");
     const kana = count(s, KANA), hangul = count(s, HANGUL), han = count(s, HAN), latin = count(s, LATIN), cyr = count(s, CYRILLIC);
@@ -53,7 +47,6 @@
     return "auto";
   }
 
-  // 有确定答案的文字（ja/ko/zh）不必再问侦测模型
   const decisive = (l) => l === "ja" || l === "ko" || l === "zh";
 
   let detectorP = null;
@@ -62,13 +55,12 @@
     detectorP = (async () => {
       if (typeof g.LanguageDetector === "undefined") return null;
       const a = await g.LanguageDetector.availability();
-      if (a !== "available") return null; // 需要下载：等使用者手势时由 prepareDetector() 触发
+      if (a !== "available") return null;
       return Promise.race([g.LanguageDetector.create(), new Promise((r) => setTimeout(() => r(null), 2000))]);
     })().catch((e) => { console.warn("[ft:lang] LanguageDetector unavailable", e); return null; });
     return detectorP;
   }
 
-  // 在使用者手势中呼叫：侦测模型需要下载就开始下载（完成后 detect() 就会用它）
   async function prepareDetector() {
     if (typeof g.LanguageDetector === "undefined" || !g.navigator?.userActivation?.isActive) return;
     const a = await g.LanguageDetector.availability().catch(() => "unavailable");
@@ -76,7 +68,6 @@
     detectorP = g.LanguageDetector.create().catch((e) => { console.warn("[ft:lang] LanguageDetector download failed", e); detectorP = null; return null; });
   }
 
-  // 非同步侦测：回传语言代码（BCP-47 主标签，zh-Hant 之类也视为 zh）
   async function detect(text) {
     const h = guess(text);
     if (decisive(h)) return h;
@@ -85,7 +76,7 @@
       try {
         const top = (await d.detect(String(text).slice(0, 1000)))?.[0];
         if (top && top.detectedLanguage && top.detectedLanguage !== "und" && top.confidence >= 0.5) return top.detectedLanguage.split("-")[0];
-      } catch { /* 用启发式 */ }
+      } catch {  }
     }
     return h;
   }

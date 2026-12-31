@@ -1,10 +1,3 @@
-// Translation sanity check for ja/ko captions with the local HY-MT1.5-1.8B model (npm run eval:translate).
-// Starts its OWN lecture-transcriber instance on free ports (never 5317–5320) with temp dirs, and stops it at the end.
-// For each Tatoeba sentence (bench/data, CC BY 2.0 FR): translate (a) the whole sentence, (b) the sentence cut in two
-// halves translated separately (what a caption fragment gets), and score both with chrF against the Tatoeba Chinese
-// reference. Reference and output are both converted with OpenCC s2twp first (the extension does the same), so
-// Simplified vs Traditional script differences do not count as errors.
-//   LT_DIR=../lecture-transcriber N=50 node bench/eval-translate.mjs
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -21,7 +14,6 @@ const LT_DIR = process.env.LT_DIR || path.resolve(L.REPO, "../lecture-transcribe
 const MODEL = "HY-MT1.5-1.8B-Q8_0.gguf";
 const N = +(process.env.N || 50);
 
-// ---------- chrF (Popović 2015): character n-grams 1..6, beta = 2, whitespace ignored ----------
 function ngrams(s, n) { const m = new Map(); for (let i = 0; i + n <= s.length; i++) { const g = s.slice(i, i + n); m.set(g, (m.get(g) || 0) + 1); } return m; }
 function chrfStats(hyp, ref) {
   const h = [...hyp.replace(/\s+/g, "")].join(""), r = [...ref.replace(/\s+/g, "")].join("");
@@ -44,7 +36,6 @@ function chrfFromStats(stats, beta = 2) {
   return P + R ? (100 * (1 + beta * beta) * P * R) / (beta * beta * P + R) : 0;
 }
 
-// ---------- private app ----------
 async function startApp() {
   if (!fs.existsSync(path.join(LT_DIR, "server.js")) || !fs.existsSync(path.join(LT_DIR, "models", MODEL))) throw new Error(`need ${LT_DIR}/server.js and models/${MODEL}`);
   const base = await L.freeBase(4);
@@ -53,9 +44,9 @@ async function startApp() {
   const proc = spawn(process.execPath, ["server.js"], { cwd: LT_DIR, detached: true, stdio: "ignore",
     env: { ...process.env, PORT: String(base), LECTURES_DIR: dirs[0], LT_CONFIG_DIR: dirs[1] } });
   const stop = async () => {
-    try { process.kill(-proc.pid, "SIGTERM"); } catch { /* gone */ }
+    try { process.kill(-proc.pid, "SIGTERM"); } catch {  }
     await L.sleep(1500);
-    try { process.kill(-proc.pid, "SIGKILL"); } catch { /* gone */ }
+    try { process.kill(-proc.pid, "SIGKILL"); } catch {  }
     for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   };
   const translate = async (text, lang) => {
@@ -71,7 +62,6 @@ async function startApp() {
   throw new Error("private app did not come up within 120 s");
 }
 
-// cut roughly in the middle: Korean at a space, Japanese at a character (what a 3 s window / mid-word ASR cut does)
 function halves(text, lang) {
   if (lang === "ko") { const w = text.split(" "); const k = Math.ceil(w.length / 2); return [w.slice(0, k).join(" "), w.slice(k).join(" ")]; }
   const cs = [...text]; const k = Math.ceil(cs.length / 2); return [cs.slice(0, k).join(""), cs.slice(k).join("")];

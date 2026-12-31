@@ -1,4 +1,3 @@
-// 翻译引擎链与设定迁移（纯函数）：node --test tests/engine.test.js
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -12,7 +11,6 @@ const { migrate } = globalThis.FTSettings;
 const ids = (st) => chain({ localModel: "1.8b", openaiModel: "gpt-6-luna", ...st }).map((e) => e.id).join(">");
 
 test("engine chain: fixed order local → OpenAI → Chrome, skipping what is unavailable", () => {
-  // app up/down × key yes/no × Chrome translator yes/no
   const table = [
     [true, true, true, "local>openai>chrome"],
     [true, true, false, "local>openai"],
@@ -45,7 +43,7 @@ test("settings migration: trEngine → localModel; removed provider settings are
   assert.deepStrictEqual(migrate({ trEngine: "local-7b" }), { set: { localModel: "7b" }, remove: ["trEngine"] });
   assert.deepStrictEqual(migrate({ trEngine: "local-1.8b" }).set, { localModel: "1.8b" });
   assert.deepStrictEqual(migrate({ trEngine: "llm", biEngine: "local" }).set, { localModel: "1.8b" });
-  assert.deepStrictEqual(migrate({}).set, { localModel: "1.8b" }); // fresh install
+  assert.deepStrictEqual(migrate({}).set, { localModel: "1.8b" });
   const old = { provider: "claude", anthropicKey: "sk-ant", claudeModel: "x", googleKey: "AIza", voice: "en-US-Neural2-J", biEngine: "llm", trEngine: "llm", openaiKey: "sk-keep", ttsEngine: "google" };
   const m = migrate(old);
   assert.deepStrictEqual(m.remove.sort(), ["anthropicKey", "biEngine", "claudeModel", "googleKey", "provider", "trEngine", "voice"]);
@@ -63,7 +61,7 @@ test("Chrome built-in plan: ready target first (zh-Hant > zh-TW > zh > zh-Hans),
   assert.strictEqual(p({ "zh-Hant": "available", zh: "available" }, false), "zh-Hant:use");
   assert.strictEqual(p({ "zh-Hant": "unavailable", "zh-TW": "available" }, false), "zh-TW:use");
   assert.strictEqual(p({ "zh-Hant": "unavailable", zh: "available" }, false), "zh:use");
-  assert.strictEqual(p({ "zh-Hant": "downloadable", zh: "available" }, false), "zh:use"); // ready beats download
+  assert.strictEqual(p({ "zh-Hant": "downloadable", zh: "available" }, false), "zh:use");
   assert.strictEqual(p({ "zh-Hant": "downloadable", zh: "unavailable" }, false), "zh-Hant:need-gesture");
   assert.strictEqual(p({ "zh-Hant": "downloadable" }, true), "zh-Hant:download");
   assert.strictEqual(p({ "zh-Hant": "downloading" }, false), "zh-Hant:need-gesture");

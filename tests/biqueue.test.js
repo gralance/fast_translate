@@ -1,4 +1,3 @@
-// 整页翻译对照：区块筛选与队列（node --test tests/biqueue.test.js）
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -11,7 +10,7 @@ const { createQueue, shouldTranslate } = globalThis.FTBiQueue;
 test("shouldTranslate skips tiny, Chinese and non-word strings", () => {
   assert.ok(shouldTranslate("The quick brown fox jumps over the lazy dog."));
   assert.ok(!shouldTranslate("OK"));
-  assert.ok(!shouldTranslate("Home"));          // 单个词
+  assert.ok(!shouldTranslate("Home"));
   assert.ok(!shouldTranslate("12,345 / 67.8"));
   assert.ok(!shouldTranslate("這是一段已經是中文的句子，不用翻譯 ok go"));
   assert.ok(!shouldTranslate("word ".repeat(1200)));
@@ -26,7 +25,7 @@ test("visible blocks go first, batched by items and chars", () => {
   q.add("vis2", "c".repeat(95), 0);
   q.add("vis3", "d".repeat(10), 0);
   const b1 = q.takeBatch().map((i) => i.key);
-  assert.deepStrictEqual(b1, ["vis3", "vis1", "near1"]); // 同优先级最新的先；vis2 超过字数上限，留到下一批
+  assert.deepStrictEqual(b1, ["vis3", "vis1", "near1"]);
   assert.deepStrictEqual(q.takeBatch().map((i) => i.key), ["vis2"]);
   assert.strictEqual(q.size, 0);
 });
