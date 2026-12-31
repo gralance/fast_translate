@@ -6,7 +6,7 @@
   const CHROME_ENGINE = "Chrome 內建翻譯";
 
   // 改了设定：已转换 / 已翻译的结果要依新设定重新取得
-  try { chrome.storage.onChanged.addListener((c) => { if (c.zhTaiwanize || c.localModel || c.openaiKey) cache.clear(); }); }
+  try { chrome.storage.onChanged.addListener((c) => { if (c.zhTaiwanize || c.localModel || c.openaiKey || c.customBaseUrl || c.customModel || c.customKey) cache.clear(); }); }
   catch (e) { console.warn("[ft:bitrans] cannot watch settings", e); }
 
   // Chrome 内建 Translator：每个来源语言一个实例（缓存）；不支援的语言对回传 null

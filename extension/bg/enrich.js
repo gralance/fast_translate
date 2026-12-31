@@ -10,7 +10,7 @@ let lastEnrich = null;               // { at, step, traceId }：卡片超时诊�
 
 // 每个区块用哪个引擎（也是缓存键的一部分）
 function engineOf(section, s) {
-  if (section === "tr") return `${s.localModel}:${s.openaiKey ? llmLabel(s) : ""}`;
+  if (section === "tr") { const c = FTOAI.customEndpoint(s); return `${s.localModel}:${c ? c.baseUrl + "|" + c.model : ""}:${s.openaiKey ? llmLabel(s) : ""}`; }
   if (section === "link") return useLlmLink(s) ? llmLabel(s) : "rules";
   if (section === "vocab") return senseMode(s) === "dict" ? "dict" : `${s.senseEngine}:${llmLabel(s)}`;
   return "dict";

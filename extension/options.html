@@ -29,13 +29,22 @@ details{margin-top:20px;border-top:1px dashed #ddd;padding-top:8px} summary{curs
   <p class="hint">🔒 <b>隱私：</b>FastTranslate 是免費、非商業的個人開源專案。開發者<b>不收集任何資料</b>，也沒有任何伺服器；你的 API Key 只存在<b>這個瀏覽器的本機</b>，不會同步、也不會傳給開發者。翻譯優先在本機完成（本地模型 / Chrome 內建翻譯）；只有用到 OpenAI 時，文字才會用你自己的 Key 直接送到 OpenAI。翻譯與發音結果由 AI 產生，可能有誤。</p>
   <div id="noKey" class="banner" hidden></div>
   <h2>翻譯引擎</h2>
-  <p class="hint">選字卡片、整頁雙語、YouTube 字幕、PDF 都用同一條引擎鏈，依序：<b>本地模型 → OpenAI → Chrome 內建翻譯</b>。前一個不能用就自動改用下一個，結果旁邊會標示實際使用的引擎。</p>
+  <p class="hint">選字卡片、整頁雙語、YouTube 字幕、PDF 都用同一條引擎鏈，依序：<b>本地模型 → 自訂端點 → OpenAI → Chrome 內建翻譯</b>。前一個不能用就自動改用下一個，結果旁邊會標示實際使用的引擎。</p>
   <label>本地模型（需另開「課堂逐字稿」App；沒開會自動跳過）</label>
   <select id="localModel">
     <option value="1.8b">HY-MT 1.8B（預設，快）</option>
     <option value="7b">Hunyuan-MT 7B（品質較好、較慢）</option>
     <option value="off">不使用</option>
   </select>
+  <label>自訂 OpenAI 相容端點（選填：Ollama、LM Studio、llama-server、vLLM、OpenRouter、Groq…）</label>
+  <input id="customBaseUrl" placeholder="Base URL，例如 http://localhost:11434/v1（Ollama）、http://localhost:1234/v1（LM Studio）" autocomplete="off">
+  <div class="keystate" id="customBaseUrl-err" style="color:#c62828" hidden></div>
+  <input id="customModel" list="customModels" placeholder="模型名稱，例如 qwen2.5:7b" autocomplete="off" style="margin-top:4px">
+  <datalist id="customModels"></datalist>
+  <div class="row" style="margin-top:4px"><input id="customKey" type="password" placeholder="API Key（選填；本機服務通常不需要）" autocomplete="off"><button data-clear="customKey">清除</button></div>
+  <div class="keystate" id="customKey-state"></div>
+  <button id="customTest">測試連線</button><span id="customMsg" class="msg"></span>
+  <p class="hint">Base URL 與模型都填了才會使用，排在本地 App 之後、OpenAI 之前；用同一份翻譯提示詞，輸出一律轉台灣正體。文字會直接從瀏覽器送到你填的網址。</p>
   <label>OpenAI API Key（選填）</label>
   <div class="row"><input id="openaiKey" type="password" placeholder="貼上 sk-… 後自動儲存" autocomplete="off"><button data-clear="openaiKey">清除</button></div>
   <div class="keystate" id="openaiKey-state"></div>
@@ -141,6 +150,7 @@ details{margin-top:20px;border-top:1px dashed #ddd;padding-top:8px} summary{curs
 <script src="lib/util.js"></script>
 <script src="lib/settings.js"></script>
 <script src="lib/engine.js"></script>
+<script src="lib/oaclient.js"></script>
 <script src="lib/store.js"></script>
 <script src="options.js"></script>
 </body></html>

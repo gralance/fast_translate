@@ -3,6 +3,9 @@
   if (g.FT_DEFAULTS) return;
   g.FT_DEFAULTS = Object.freeze({
     localModel: "1.8b",          // 翻译引擎链第一顺位的本地模型：1.8b | 7b | off（需另外开着课堂逐字稿 App；连不上就跳过）
+    customBaseUrl: "",           // 自订 OpenAI 相容端点（Ollama http://localhost:11434/v1、LM Studio http://localhost:1234/v1…）；引擎链第二顺位
+    customModel: "",             // 自订端点的模型名称（与 base URL 都设了才用）
+    customKey: "",               // 自订端点的 API Key（选填；本地服务通常不需要）
     openaiKey: "",
     openaiModel: "gpt-6-luna",
     level: "TOEFL iBT 100 分（词汇量约 8,000–10,000）",

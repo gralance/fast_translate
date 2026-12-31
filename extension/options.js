@@ -2,7 +2,7 @@
 const DEFAULTS = FT_DEFAULTS;
 const $ = (id) => document.getElementById(id);
 const esc = FTUtil.escapeHtml;
-const KEYS = ["openaiKey"];
+const KEYS = ["openaiKey", "customKey"];
 const mask = (k) => (k ? `已儲存（••••${k.slice(-4)}）` : "未設定");
 
 // ---------- 分頁（hash） ----------
@@ -54,11 +54,12 @@ async function renderEngineStatus() {
   lastChromeState = chrome$;
   $("dl").hidden = chromeOk; // 網頁裡已可用：不需要下載按鈕（擴充頁面的回報在某些 Chrome 上不準）
   if (chromeOk) $("tmsg").textContent = "網頁中已可用 ✓";
-  const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
+  const order = FTEngine.chain({ localModel: st.localModel, appUp: st.appUp, customModel: st.customModel, openaiKey: st.hasKey, openaiModel: st.openaiModel, chromeAvailable: chromeOk });
   const model = FTEngine.LOCAL_MODELS[st.localModel];
   const line = (ok, text) => `<div>${ok ? "✅" : "⚪"} ${esc(text)}</div>`;
   box.innerHTML = [
     line(st.appUp && !!model, !model ? "本地模型：不使用" : `本地 App：${st.appUp ? "連線中" : "未連線"}（${model.label}）`),
+    line(!!st.customModel, `自訂端點：${st.customModel ? "已設定（" + st.customModel + "）" : "未設定"}`),
     line(st.hasKey, `OpenAI API Key：${st.hasKey ? "已設定" : "未設定"}`),
     line(chromeOk, `Chrome 內建翻譯：${{ available: "可用", downloadable: "需下載（第一次點擊網頁時自動下載，或按「進階 → 下載 Chrome 內建翻譯模型」）", unsupported: "此 Chrome 沒有 Translator API", unknown: "無法判斷：請開一個一般網頁後按「重新檢查」" }[chrome$] || "目前回報不可用（見下方診斷）"}`),
     `<details style="margin:2px 0 0 22px"><summary>Chrome 內建翻譯診斷（英→中，原始 availability）</summary>
@@ -70,12 +71,12 @@ async function renderEngineStatus() {
   ].join("");
   const b = $("noKey");
   b.hidden = order.length > 0 && order[0].id !== "chrome";
-  b.textContent = order.length ? "本地 App 未連線、也沒有 OpenAI API Key：翻譯將使用 Chrome 內建翻譯（品質較差）。請開啟課堂逐字稿 App，或在下方貼上 OpenAI 金鑰。"
-    : "沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在下方貼上 OpenAI API Key。";
+  b.textContent = order.length ? "本地 App 未連線、沒有自訂端點、也沒有 OpenAI API Key：翻譯將使用 Chrome 內建翻譯（品質較差）。請開啟課堂逐字稿 App，或在下方設定自訂端點 / OpenAI 金鑰。"
+    : "沒有可用的翻譯引擎：請開啟課堂逐字稿 App，或在下方設定自訂端點 / OpenAI API Key。";
 }
 let lastChromeState = "unknown";
 $("recheck").onclick = renderEngineStatus;
-const STATUS_KEYS = ["localModel", "openaiKey", "openaiModel"];
+const STATUS_KEYS = ["localModel", "openaiKey", "openaiModel", "customBaseUrl", "customModel"];
 function fillForm(s) {
   for (const k in DEFAULTS) {
     const el = $(k);
@@ -96,9 +97,19 @@ async function save(o) {
   if (Object.keys(o).some((k) => STATUS_KEYS.includes(k))) renderEngineStatus();
 }
 
+// Base URL：只接受 http / https（空白＝不使用）；无效时显示错误、不储存
+function baseUrlValue(el) {
+  const raw = el.value.trim(), url = raw ? FTOAI.normalizeBaseUrl(raw) : "";
+  const err = $("customBaseUrl-err");
+  err.hidden = url !== null;
+  err.textContent = url === null ? "網址無效：必須是 http:// 或 https:// 開頭（例如 http://localhost:11434/v1）" : "";
+  return url;
+}
+
 // 栏位 → 储存值；金钥留空時絕不覆寫已存的金鑰（回传 null＝不储存）
 function fieldValue(k, el) {
   if (KEYS.includes(k)) { const v = el.value.trim(); if (v) el.value = ""; return v || null; }
+  if (k === "customBaseUrl") return baseUrlValue(el);
   return typeof DEFAULTS[k] === "boolean" ? el.checked : el.value.trim() || DEFAULTS[k];
 }
 
@@ -115,6 +126,20 @@ document.querySelectorAll("[data-clear]").forEach((b) => (b.onclick = () => {
   if (!cur[k] || !confirm("確定清除已儲存的金鑰？")) return;
   $(k).value = ""; save({ [k]: "" });
 }));
+
+// 測試連線：GET {base}/models（由背景程式发出；金钥不经过页面显示）
+$("customTest").onclick = async () => {
+  const msg = $("customMsg");
+  const baseUrl = baseUrlValue($("customBaseUrl"));
+  if (!baseUrl) { msg.textContent = baseUrl === null ? " 網址無效" : " 請先填 Base URL"; return; }
+  msg.textContent = " 連線中…";
+  const r = await chrome.runtime.sendMessage({ type: "ft-custom-test", baseUrl, key: $("customKey").value.trim() || undefined }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r?.ok) { msg.textContent = " 失敗：" + (r?.error || "背景程式沒有回應"); return; }
+  $("customModels").replaceChildren(...r.models.map((m) => Object.assign(document.createElement("option"), { value: m })));
+  const model = $("customModel").value.trim();
+  const has = !model || r.models.includes(model);
+  msg.textContent = ` 連線成功 ✓ ${r.models.length ? `${r.models.length} 個模型：${r.models.slice(0, 8).join("、")}${r.models.length > 8 ? "…" : ""}` : "（沒有回傳模型清單）"}${has || !r.models.length ? "" : `；注意：清單裡沒有「${model}」`}`;
+};
 
 $("test").onclick = () => {
   const port = chrome.runtime.connect({ name: "ft" });

@@ -21,7 +21,7 @@ Also: whole-page bilingual view, YouTube bilingual subtitles, bilingual PDF read
 | **YouTube** | Bilingual subtitles with adjustable size, for any caption language. Japanese, Korean, Chinese and Thai captions (including auto-generated ones without punctuation) are regrouped into whole sentences before translation; see [`bench/SEGMENT_EVAL.md`](bench/SEGMENT_EVAL.md). |
 | **PDF** | Bilingual PDF reader. |
 | **Taiwan phrasing** | All Chinese output (card, whole page, YouTube, PDF) goes through OpenCC s2twp: 软件→軟體, 视频→影片, 信息→資訊. On by default; can be turned off in Settings → 基本. |
-| **One translation engine chain** | Every surface (card, whole page, YouTube, PDF) uses the same order: **local model** (HY-MT 1.8B / Hunyuan-MT 7B via the lecture-transcriber app, if it is running) → **OpenAI** (if a key is set) → **Chrome built-in Translator** (last resort). The card shows which engine produced the translation; whole-page mode shows a short toast. Chrome's language packs download automatically on your first click (dot, page) when they are needed, with progress shown; a welcome page after install can prepare en/ja/ko in one click. |
+| **One translation engine chain** | Every surface (card, whole page, YouTube, PDF) uses the same order: **local model** (HY-MT 1.8B / Hunyuan-MT 7B via the lecture-transcriber app, if it is running; spoken to through its OpenAI-compatible `/v1/chat/completions`, falling back to the older `/api/ext/translate` for old app versions) → **custom OpenAI-compatible endpoint** (Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1`, llama-server, vLLM, OpenRouter, Groq…; used when a base URL and model are set, key optional, 「測試連線」 lists its models) → **OpenAI** (if a key is set) → **Chrome built-in Translator** (last resort). The card shows which engine produced the translation; whole-page mode shows a short toast. Chrome's language packs download automatically on your first click (dot, page) when they are needed, with progress shown; a welcome page after install can prepare en/ja/ko in one click. |
 | **Standalone** | Needs nothing else: without the app or a key it still translates with Chrome's built-in Translator. |
 
 ## Install
@@ -90,7 +90,7 @@ Each section starts at the same time and is shown **as soon as it is ready**. No
 |---|---|---|
 | Linked IPA | Local CMUdict + linking rules; the LLM only fills gaps | ~0 ms, refined later |
 | Vocabulary | Local ECDICT gives candidate senses; the LLM only picks a **sense number** using the sentence as context | ~0 ms + a few output tokens |
-| Translation | Engine chain: local model → OpenAI → Chrome built-in (tagged on the card) | ≈ 0.2–1 s |
+| Translation | Engine chain: local model → custom endpoint → OpenAI → Chrome built-in (tagged on the card) | ≈ 0.2–1 s |
 | Linking explanations | Rules first, LLM adds what is missing | ≈ 0.5–1 s |
 
 ## How it gets to about one second
@@ -183,14 +183,14 @@ Code layout:
 |---|---|
 | `extension/background.js` | Service worker entry: loads the modules below and wires events (messages, card ports, context menus, shortcuts, install/update self-heal, backup alarm, debug report) |
 | `extension/bg/core.js` | Shared by all bg modules: log prefix, `getSettings`, `withTimeout`, key checks |
-| `extension/bg/llm.js` | OpenAI HTTP calls (text / JSON) and the shared limit of 10 calls in flight |
+| `extension/bg/llm.js` | One OpenAI-compatible chat/completions client for every provider profile (OpenAI, custom endpoint), OpenAI-only APIs, and the shared limit of 10 calls in flight |
 | `extension/bg/translate.js` | Translation engine chain for every surface (local model → OpenAI; the caller falls back to Chrome built-in), cached app reachability (300 ms probe), bilingual batches |
 | `extension/bg/enrich.js` | Selection card: per-section runners (tr / ipa / link / vocab), caching, prefetch jobs |
 | `extension/bg/audio.js` | TTS engines, OpenAI Realtime, offscreen document lifecycle, playback |
 | `extension/bg/shadowing.js` | Shadowing: recording via offscreen and pronunciation scoring |
 | `extension/content.js` | Selection dot + card UI (closed shadow DOM) |
 | `extension/offscreen.js` | Audio playback, Realtime PCM streaming, microphone recording |
-| `extension/lib/` | Pure / shared helpers: `enrich`, `phon`, `lang`, `limiter`, `biqueue`, `bitrans`, `engine` (pure engine-chain decision), `store`, `trace`, `settings`, `backup`, `util` |
+| `extension/lib/` | Pure / shared helpers: `enrich`, `phon`, `lang`, `limiter`, `biqueue`, `bitrans`, `engine` (pure engine-chain decision), `oaclient` (provider profiles: base URL, key, model, promptStyle), `store`, `trace`, `settings`, `backup`, `util` |
 | `extension/lib/segment.js` | Pure `segmentCaptions(events, lang)`: YouTube caption events → sentences (pauses, `Intl.Segmenter`, Korean endings, length caps) |
 | `extension/lib/zhtw.js` + `lib/vendor/opencc-cn2t.js` | `FTZh.toTaiwan()`: OpenCC s2twp, loaded only in the service worker; content scripts convert through a `zh-tw` message |
 | `extension/page.js`, `yt.js`, `pdfview.js` | Whole-page bilingual, YouTube subtitles, PDF viewer |

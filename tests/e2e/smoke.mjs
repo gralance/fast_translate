@@ -15,11 +15,32 @@ const MULTI = ["吾輩は猫である。名前はまだ無い。どこで生れ�
 const multi$ = `<!doctype html><meta charset=utf-8><body>${MULTI.map((t) => `<p>${t}</p>`).join("")}</body>`;
 const seenLangs = []; // source language the extension sent to the (stub) local model, per request
 // stands in for the lecture-transcriber /api/ext/translate endpoint
+const customSeen = []; // bodies the stub custom OpenAI-compatible endpoint received
+const hits = { v1: 0, legacy: 0 }; // app requests per protocol
+let v1Off = false; // simulate an old app without /v1 (404)
+const ZH = "當老燈塔看守人終於退休時，村民們聚集在港口感謝他。";
+const json = (r, code, o) => { r.writeHead(code, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
 const srv = http.createServer((q, r) => {
+  if (q.url === "/v1/models") { r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ data: [{ id: "stub-qwen" }] })); return; }
+  if (q.url === "/v1/chat/completions") {
+    let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => {
+      let j = {}; try { j = JSON.parse(b); } catch { /* */ }
+      if (j.model === "stub-qwen") { customSeen.push(j); return json(r, 200, { choices: [{ message: { content: "当老灯塔看守人终于退休时，村民们聚集在港口。" } }] }); }
+      // stands in for the app's /v1 (raw: last user message is the text, source_lang hint)
+      if (v1Off) return json(r, 404, { error: { message: "not found" } });
+      hits.v1++;
+      if (j.warm) return json(r, 200, { ok: true });
+      const text = j.messages?.filter((m) => m.role === "user").at(-1)?.content;
+      if (text) seenLangs.push(j.source_lang || "en");
+      json(r, 200, { choices: [{ message: { role: "assistant", content: ZH } }] });
+    });
+    return;
+  }
   if (q.url === "/api/ext/translate") {
     let b = ""; q.on("data", (c) => (b += c)); q.on("end", () => {
+      hits.legacy++;
       try { const j = JSON.parse(b); if (j.text) seenLangs.push(j.lang || "en"); } catch { /* */ }
-      r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ text: "當老燈塔看守人終於退休時，村民們聚集在港口感謝他。" }));
+      json(r, 200, { text: ZH });
     });
     return;
   }
@@ -96,8 +117,32 @@ try {
   const pr = await L.waitCard(pop, (x) => x.visible && x.spinners === 0 && L.cjkCount(x.tr) >= 4 && !!x.ipa, 8000);
   const inSlot = await pop.evaluate(() => !!document.querySelector("#ft-card-slot fast-translate-root"));
   const popupOk = pr.ok && inSlot;
-  ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk && popupOk;
-  detail = `popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 200)} inSlot=${inSlot} | bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
+  const v1Ok = hits.v1 > 0 && hits.legacy === 0; // everything so far went through /v1
+  // old app (/v1 → 404): legacy /api/ext/translate is temporarily disabled → no legacy call, card settles without the local tag
+  v1Off = true;
+  // eslint-disable-next-line no-undef -- runs in the service worker
+  await sw.evaluate((u) => { LOCAL_SERVER = u; resetTranslateCache(); }, `http://localhost:${port}`);
+  await pop.reload({ waitUntil: "load" });
+  await pop.type("#src", TEXT.slice(10, 70));
+  await pop.click("#go");
+  const fr = await L.waitCard(pop, (x) => x.visible && x.spinners === 0, 8000);
+  // eslint-disable-next-line no-undef -- runs in the service worker
+  const remembered = await sw.evaluate(() => appV1());
+  const fallbackOk = fr.ok && hits.legacy === 0 && !/HY-MT/.test(fr.card.tr || "") && remembered === false;
+  v1Off = false;
+  // custom OpenAI-compatible endpoint: app down + no OpenAI key → stub endpoint translates, tagged with its model, s2twp applied
+  // eslint-disable-next-line no-undef -- runs in the service worker
+  await sw.evaluate((u) => { LOCAL_SERVER = u; resetTranslateCache(); }, `http://127.0.0.1:${deadPort}`);
+  await sw.evaluate((b) => chrome.storage.local.set({ customBaseUrl: b, customModel: "stub-qwen", customKey: "", openaiKey: "" }), `http://127.0.0.1:${port}/v1/`);
+  await pop.reload({ waitUntil: "load" });
+  await pop.type("#src", TEXT.slice(0, 50));
+  await pop.click("#go");
+  const cr = await L.waitCard(pop, (x) => x.visible && x.spinners === 0 && /stub-qwen$/.test(x.tr || ""), 6000);
+  const cBody = customSeen.find((b) => b.model === "stub-qwen") || {};
+  const customOk = cr.ok && /燈塔/.test(cr.card.tr) && cBody.messages?.[0]?.role === "system" && !("reasoning_effort" in cBody) && !("response_format" in cBody);
+  ok = r.ok && !/超时/.test(c.err) && tagOk && pauseOk && vocabOk && multiOk && downOk && popupOk && customOk && v1Ok && fallbackOk;
+  const customDetail = customOk ? "ok" : "FAIL " + JSON.stringify(cr.card).slice(0, 200) + " body=" + JSON.stringify(cBody).slice(0, 200);
+  detail = `app /v1=${v1Ok ? "ok" : "FAIL"} (v1 ${hits.v1}, legacy ${hits.legacy}) old-app404 (no legacy)=${fallbackOk ? "ok" : "FAIL " + JSON.stringify(fr.card).slice(0, 150)} | custom=${customDetail} | popup=${popupOk ? "ok" : "FAIL " + JSON.stringify(pr.card).slice(0, 200)} inSlot=${inSlot} | bilingual ja/es/en/zh=${bi.map(Number).join("")} langs=${langs} toast="${toastUp}" | app down: ${downBuiltin ? "Chrome built-in" : "clear error"} in ${downMs} ms ("${toastDown}") | ${r.ms} ms tr="${(c.tr || "").slice(0, 40)}" ipa=${!!c.ipa} err="${c.err || ""}" pause=${b0}${b1}${b2} open link,vocab=${v0} after toggle=${saved}`;
 } catch (e) { detail = e.message; }
 await browser.close().catch(() => {});
 srv.close();

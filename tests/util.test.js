@@ -99,3 +99,12 @@ test("redactSecrets never leaks the API key anywhere in a debug report", () => {
   assert.deepStrictEqual(out.card, report.card);
   assert.strictEqual(report.settings.openaiKey, key, "input not mutated");
 });
+
+test("redactSecrets also masks the custom endpoint key (non-sk format) everywhere", () => {
+  const key = "gsk_customGroqStyleKey987654321";
+  const report = { settings: { customKey: key, customBaseUrl: "http://localhost:11434/v1" }, errors: [{ message: `401 bad key ${key}` }], traces: [{ steps: [{ step: "x " + key }] }] };
+  const out = globalThis.FTUtil.redactSecrets(report, [key]);
+  assert.ok(!JSON.stringify(out).includes(key));
+  assert.strictEqual(out.settings.customKey, `set (${key.length} chars)`);
+  assert.strictEqual(out.settings.customBaseUrl, "http://localhost:11434/v1");
+});

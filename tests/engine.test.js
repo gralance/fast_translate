@@ -71,3 +71,11 @@ test("Chrome built-in plan: ready target first (zh-Hant > zh-TW > zh > zh-Hans),
   assert.strictEqual(p({ "zh-Hant": "unavailable", zh: "unavailable", "zh-TW": "unavailable", "zh-Hans": "unavailable" }, true), "null:none");
   assert.deepStrictEqual(["zh-Hant", "zh-TW", "zh", "zh-Hans"].map(isSimplifiedTarget), [false, false, true, true]);
 });
+
+test("engine chain: custom endpoint sits between local and OpenAI, labelled with its model", () => {
+  assert.strictEqual(ids({ appUp: true, customModel: "qwen2.5:7b", openaiKey: true, chromeAvailable: true }), "local>custom>openai>chrome");
+  assert.strictEqual(ids({ appUp: false, customModel: "qwen2.5:7b", openaiKey: false }), "custom");
+  assert.strictEqual(ids({ appUp: false, customModel: "", openaiKey: true }), "openai");
+  const c = chain({ customModel: "llama3.1:8b" })[0];
+  assert.deepStrictEqual([c.id, c.label, c.model, longLabel(c)], ["custom", "llama3.1:8b", "llama3.1:8b", "自訂端點 llama3.1:8b"]);
+});
